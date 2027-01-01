@@ -1871,7 +1871,7 @@
   // Colours are --m1a to --m12c in style.css. A day is 'on', 'rest' (planned rest, keeps a ribbon going), 'off' (missed),
   // 'open' (today, not done yet) or '' (still to come, or before you started).
   const ov = panel('ov'), ALL = '@all', FOOD = '@food', NEAR = 0.1; // the calorie goal counts as hit within 10%
-  let ovAt = month, ovWho = ALL, ovYr = 0, ovList = [], ovFirst = '', ovSeen = {}, ovFood = null;
+  let ovAt = month, ovWho = ALL, ovYr = 0, ovList = [], ovFirst = '', ovSeen = {}, ovFood = null, goalOn = () => 0; // goalOn(k): the calorie goal that counted on a day
   function ovLoad() {
     const t = todayKey(), keys = Object.keys(state.log).filter((k) => k <= t).sort();
     ovList = state.habits.map((h) => {
@@ -1879,8 +1879,8 @@
       return { id: h.id, name: h.name, from, at: (k) => (isDone(h, k) ? 'on' : restDay(h, k) ? 'rest' : 'off') };
     });
     const ate = keys.filter((k) => (state.log[k].food || []).length), set = ate.filter((k) => state.log[k].goal), now = goalCals();
-    { const goalOn = (k) => (state.log[k] || {}).goal || (state.log[set.filter((x) => x < k).pop() || set.find((x) => x > k)] || {}).goal || now;
-      ovFood = { id: FOOD, name: 'Food', from: ate[0] || t, at: (k) => { const e = sum(peek(k).food || [], 'cal'), g = goalOn(k); return e > 0 && Math.abs(e - g) <= g * NEAR ? 'on' : 'off'; } }; }
+    goalOn = (k) => (state.log[k] || {}).goal || (state.log[set.filter((x) => x < k).pop() || set.find((x) => x > k)] || {}).goal || now;
+    ovFood = { id: FOOD, name: 'Food', from: ate[0] || t, at: (k) => { const e = sum(peek(k).food || [], 'cal'), g = goalOn(k); return e > 0 && Math.abs(e - g) <= g * NEAR ? 'on' : 'off'; } };
     if (ate.length && (now || set.length)) ovList.push(ovFood);
     ovFirst = ovList.map((h) => h.from).sort()[0] || t; ovSeen = {};
   }
@@ -1970,6 +1970,46 @@
   [['ovPrev', -1], ['ovNext', 1]].forEach(([i, by]) => $(i).addEventListener('click', () => {
     ovYr += by; const now = monthOf(todayKey()); ovAt = `${ovYr}-12` > now ? now : `${ovYr}-12`; ovSmall(); ovBig();
   }));
+
+  // ---------- calorie record: a month where each day fills like a glass towards its goal ----------
+  const fo = panel('fo'), kc = (n) => Math.round(n).toLocaleString();
+  let foAt = '', foDay = null; // the month on show and the day opened below it
+  const foSum = (k) => sum(peek(k).food || [], 'cal');
+  // on, lo or hi against that day's goal (within 10% is on); 'now' while today is still below it; '' without a goal
+  function foState(k, v) { const g = goalOn(k); return !g ? '' : v > g * (1 + NEAR) ? 'hi' : v >= g * (1 - NEAR) ? 'on' : k === todayKey() ? 'now' : 'lo'; }
+  const foDays = (m) => Array.from({ length: new Date(+m.slice(0, 4), +m.slice(5), 0).getDate() }, (_, i) => `${m}-${pad(i + 1)}`);
+  const foLast = (m) => foDays(m).filter((k) => k <= todayKey() && foSum(k) > 0).pop() || null;
+  function foDraw() {
+    ovLoad();
+    const t = todayKey(), days = foDays(foAt), past = days.filter((k) => k < t && foSum(k) > 0), goal = days.some((k) => foSum(k) > 0 && goalOn(k)), top = Math.max(1, ...days.map(foSum));
+    const first = Object.keys(state.log).filter((k) => (state.log[k].food || []).length).sort()[0] || t;
+    $('foTitle').innerHTML = `${ovName(foAt, { month: 'long' })}${foAt.slice(0, 4) === t.slice(0, 4) ? '' : ` <small>${foAt.slice(0, 4)}</small>`}`;
+    $('foPrev').disabled = foAt <= monthOf(first); $('foNext').disabled = foAt >= monthOf(t);
+    $('foAvg').innerHTML = past.length ? `<b>${kc(past.reduce((a, k) => a + foSum(k), 0) / past.length)}</b> kcal a day on average, from ${past.length === 1 ? '1 full day' : `${past.length} full days`}` : days.some((k) => foSum(k) > 0) ? 'Your average shows from tomorrow, once a full day is done.' : 'No food logged this month.';
+    $('foGrid').innerHTML = WEEK.map((d) => `<span>${d}</span>`).join('') + '<i></i>'.repeat((fromKey(days[0]).getDay() + 6) % 7) + days.map((k) => {
+      const v = foSum(k), g = goalOn(k), st = v ? foState(k, v) : '', say = { on: 'on goal', lo: 'under goal', hi: 'over goal', now: 'so far' }[st];
+      return `<button type="button" data-k="${k}" class="${st}${k === t ? ' today' : ''}" aria-pressed="${k === foDay}"${k > t ? ' disabled' : ''} aria-label="${fromKey(k).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}${k > t ? '' : v ? `, ${kc(v)} kcal${say ? ', ' + say : ''}` : ', nothing logged'}"><u style="height:${v ? Math.max(6, Math.min(100, (v / (g || top)) * 100)) : 0}%"></u><b>${+k.slice(8)}</b><small>${v ? kc(v) : k > t ? '' : '–'}</small></button>`;
+    }).join('');
+    $('foKey').classList.toggle('hidden', !goal);
+    foInfo();
+  }
+  function foInfo() {
+    const box = $('foInfo'), k = foDay, t = todayKey(); box.classList.toggle('hidden', !k); if (!k) return;
+    const food = peek(k).food || [], v = foSum(k), g = goalOn(k), st = foState(k, v), p = Math.round(sum(food, 'prot')), off = Math.abs(v - g);
+    const line = !v ? 'This day is left out of the average.' : !g ? 'Set a calorie goal in Goals to compare.' : st === 'now' ? `${kc(g - v)} left of ${kc(g)}` : st === 'on' ? `On goal (${kc(g)})` : `${kc(off)} ${v > g ? 'over' : 'under'} your goal of ${kc(g)}`;
+    box.innerHTML = `<p>${k === t ? 'Today so far' : fromKey(k).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p><strong>${v ? `${kc(v)} kcal` : 'Nothing logged'}</strong><p>${line}${p ? ` · ${p} g protein` : ''}</p>`
+      + ['Breakfast', 'Lunch', 'Dinner', 'Snack'].map((m) => { const l = food.filter((f) => f.meal === m); return l.length ? `<div class="fo-meal"><span><b>${m}</b><small>${esc(l.map((f) => shortName(f.name.split(' · ')[0])).join(', '))}</small></span><b>${kc(sum(l, 'cal'))}</b></div>` : ''; }).join('')
+      + `<button type="button" class="btn" id="foGo">${food.length ? 'Open this day to change it' : 'Add food for this day'}</button>`;
+  }
+  $('foBtn').addEventListener('click', () => { foAt = monthOf(current); foDay = current; foDraw(); fo.open(); });
+  [['foPrev', -1], ['foNext', 1]].forEach(([i, by]) => $(i).addEventListener('click', () => { foAt = addMonths(foAt, by); foDay = foLast(foAt); foDraw(); if ($(i).disabled) $('foBox').focus({ preventScroll: true }); }));
+  $('foGrid').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    foDay = b.dataset.k; $('foGrid').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    foInfo(); $('foInfo').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+  $('foInfo').addEventListener('click', async (e) => { if (!e.target.closest('#foGo')) return; const k = foDay; await fo.close(); goDay(k); window.scrollTo(0, 0); });
+  $('foDone').addEventListener('click', () => fo.close());
 
   // ---------- daily streak: picked activities, all done = the day counts ----------
   // state.streak = { picks: [{ from: date, ids }], shown: the day the celebration was last seen }. A new choice counts from that day on, so older days keep the
@@ -2229,6 +2269,7 @@
     if (undoAll) { undoAll = null; $('toast').classList.remove('show', 'has-undo'); } // an old Undo would bring back the older data
     if (ed) { if (edFood()) refreshSheet(); else closeSheet(); }
     if (me.isOpen) fillProfile();
+    if (fo.isOpen) foDraw();
     render();
   }
   const awake = () => { if (document.hidden) return; catchUp(); newDay(); if (view === 'food' && mealNow() !== mealFor) { mealClock(); renderMealSeg(); } };
