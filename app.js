@@ -2307,7 +2307,32 @@
   fillProfile();
   render();
 
+  // a new version of the app: looked for on opening and on coming back to it, then the page refreshes by itself once nothing is being typed or open
+  try {
+    const back = JSON.parse(sessionStorage.getItem('streak-back')); sessionStorage.removeItem('streak-back');
+    if (back && Date.now() - back.at < 20000) { if (back.current <= todayKey()) current = back.current; if (back.view !== 'habits') show(back.view); else render(); window.scrollTo(0, back.y); }
+  } catch { /* blocked */ }
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const sw = navigator.serviceWorker;
+    let first = !sw.controller, fresh = false, touched = 0, typed = 0, looked = Date.now(), timer;
+    ['pointerdown', 'pointerup', 'keydown', 'scroll'].forEach((n) => document.addEventListener(n, () => { touched = Date.now(); }, { capture: true, passive: true }));
+    document.addEventListener('input', () => { typed = Date.now(); }, true);
+    const busy = () => {
+      const a = document.activeElement, now = Date.now();
+      return onTop() || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || preview.length || now - typed < 120000 || (touched && now - touched < 4000)
+        || $('toast').classList.contains('show') || ['foodText', 'habitName', 'exName', 'exMin', 'exCal', 'woNew'].some((id) => $(id) && $(id).value.trim());
+    };
+    const renew = () => {
+      clearTimeout(timer); if (!fresh) return;
+      if (busy()) { timer = setTimeout(renew, 1500); return; }
+      fresh = false;
+      try { sessionStorage.setItem('streak-back', JSON.stringify({ at: Date.now(), view, current, y: window.scrollY })); } catch { /* blocked */ }
+      location.reload();
+    };
+    sw.addEventListener('controllerchange', () => { if (first) { first = false; return; } fresh = true; renew(); });
+    sw.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      const look = () => { if (document.hidden || Date.now() - looked < 20000) return; looked = Date.now(); reg.update().catch(() => {}); };
+      document.addEventListener('visibilitychange', look); window.addEventListener('pageshow', look); setInterval(look, 15 * 60000);
+    }).catch(() => {});
   }
 })();
