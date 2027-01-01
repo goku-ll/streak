@@ -504,7 +504,6 @@ main { min-height: calc(100vh - 64px - var(--tabs-h) - 40px); }
 /* fewer animations asked for (Android also does this in battery saver): nothing moves, it lights up softly instead */
 @keyframes chFade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cheer, .cheer * { animation: none !important; } .ch-num span { display: none; } .cheer .ch-num i { animation: chFade .9s both !important; } .cheer .ch-num b, .cheer h2, .cheer p, .cheer .ribbon { animation: chFade .8s .5s both !important; } }
-.st-again { justify-self: center; }
 
 /* calorie record (Overview on Food) */
 #foBox { max-height: 94%; gap: 12px; }

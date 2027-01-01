@@ -2093,7 +2093,6 @@
     $('stList').innerHTML = [...state.habits.map((h) => ({ id: h.id, name: h.name })), { id: FOOD, name: 'Food', sub: goal ? `Optional. Counts when you eat within 5% of ${showNum(goal)} kcal` : 'Set a calorie goal in Goals first', no: !goal && !stIds.includes(FOOD) }]
       .map((x) => { const on = stIds.includes(x.id); return `<button type="button" role="checkbox" aria-checked="${on}" data-id="${esc(x.id)}" class="${on ? 'on' : ''}"${x.no ? ' disabled' : ''}><span class="circle">${TICK}</span><span class="grow"><b>${esc(x.name)}</b>${x.sub ? `<small>${x.sub}</small>` : ''}</span></button>`; }).join('');
     $('stDone').textContent = live ? 'Done' : 'Start my streak'; $('stDone').disabled = !stIds.length; $('stOff').classList.toggle('hidden', !live);
-    $('stAgain').classList.toggle('hidden', !live || streakDay(todayKey()) !== 'on');
   }
   function keepPicks() {
     const t = todayKey(), s = state.streak || (state.streak = { picks: [] }), last = s.picks[s.picks.length - 1];
@@ -2111,7 +2110,6 @@
     renderPicks(); [...$('stList').children].find((x) => x.dataset.id === id).focus({ preventScroll: true });
   });
   $('stDone').addEventListener('click', () => { if (!picksNow().length) keepPicks(); st.close(); });
-  $('stAgain').addEventListener('click', async () => { await st.close(); setTimeout(() => { if (!isShown('cheer')) cheer(); }, 250); });
   $('stOff').addEventListener('click', () => {
     const was = state.streak; state.streak = null; save(); render(); st.close();
     toast('Streak turned off', () => { state.streak = was; save(); render(); });
