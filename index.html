@@ -98,6 +98,7 @@
           <div><span class="muted small">Goal</span><b id="calGoal">–</b></div>
           <div><span class="muted small">Eaten</span><b id="calEaten">0</b></div>
           <div><span class="muted small">Protein</span><b id="protEaten">0 g</b></div>
+          <button class="fo-btn" id="foBtn" type="button" aria-label="Overview: calories for past days"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M10 18h10"/></svg>Overview</button>
         </div>
       </div>
       <form id="foodForm" class="card form">
@@ -259,6 +260,17 @@
     <div class="ov-year"><b id="ovY"></b><button type="button" class="icon-btn" id="ovPrev" aria-label="Previous year">‹</button><button type="button" class="icon-btn" id="ovNext" aria-label="Next year">›</button></div>
     <div id="ovYear"></div>
     <button type="button" class="btn primary" id="ovDone">Done</button>
+  </div></div>
+
+  <!-- calorie record -->
+  <div id="fo" class="sheet"><div id="foBox" class="sheet-box panel" role="dialog" aria-modal="true" aria-labelledby="foTitle" tabindex="-1">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="fo-head"><h2 id="foTitle"></h2><button type="button" class="icon-btn" id="foPrev" aria-label="Previous month">‹</button><button type="button" class="icon-btn" id="foNext" aria-label="Next month">›</button></div>
+    <p id="foAvg"></p>
+    <div id="foGrid"></div>
+    <p id="foKey" class="fo-key"><span class="on">On goal</span><span class="lo">Under</span><span class="hi">Over</span></p>
+    <div id="foInfo"></div>
+    <button type="button" class="btn primary" id="foDone">Done</button>
   </div></div>
 
   <!-- weight trend -->
