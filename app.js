@@ -1879,7 +1879,8 @@
   // ---------- monthly overview: days done in a row join into one ribbon of colour ----------
   // Colours are --m1a to --m12c in style.css. A day is 'on', 'rest' (planned rest, keeps a ribbon going), 'off' (missed),
   // 'open' (today, not done yet) or '' (still to come, or before you started).
-  const ov = panel('ov'), ALL = '@all', FOOD = '@food', NEAR = 0.1; // the calorie goal counts as hit within 10%
+  const ov = panel('ov'), ALL = '@all', FOOD = '@food', NEAR = 0.05; // the calorie goal counts as hit within 5%
+  const nearOn = (k) => (k < '2027-01-02' ? 0.1 : NEAR); // it was 10% until then: days already in someone's streak stay there
   let ovAt = month, ovWho = ALL, ovYr = 0, ovList = [], ovFirst = '', ovSeen = {}, ovFood = null, goalOn = () => 0; // goalOn(k): the calorie goal that counted on a day
   function ovLoad() {
     const t = todayKey(), keys = Object.keys(state.log).filter((k) => k <= t).sort();
@@ -1889,9 +1890,10 @@
     });
     const ate = keys.filter((k) => (state.log[k].food || []).length), set = ate.filter((k) => state.log[k].goal), now = goalCals();
     goalOn = (k) => (k === t && now) || (state.log[k] || {}).goal || (state.log[set.filter((x) => x < k).pop() || set.find((x) => x > k)] || {}).goal || now;
-    ovFood = { id: FOOD, name: 'Food', from: ate[0] || t, at: (k) => { const e = sum(peek(k).food || [], 'cal'), g = goalOn(k); return e > 0 && Math.abs(e - g) <= g * NEAR ? 'on' : 'off'; } };
-    if (ate.length && (now || set.length)) ovList.push(ovFood);
-    ovFirst = ovList.map((h) => h.from).sort()[0] || t; ovSeen = {};
+    ovFood = { id: FOOD, name: 'Food', from: ate[0] || t, at: (k) => { const e = sum(peek(k).food || [], 'cal'), g = goalOn(k); return e > 0 && Math.abs(e - g) <= g * nearOn(k) ? 'on' : 'off'; } };
+    // food is no habit: it only matters here for someone who picked it for their streak
+    const foodToo = ate.length && (now || set.length) && picks().some((p) => p.ids.includes(FOOD));
+    ovFirst = [...ovList, ...(foodToo ? [ovFood] : [])].map((h) => h.from).sort()[0] || t; ovSeen = {};
   }
   function ovDay(k) {
     const t = todayKey();
@@ -1967,13 +1969,13 @@
   function ovPicked() {
     ovSeen = {};
     $('ovPick').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.h === ovWho));
-    $('ovNote').textContent = ovWho === FOOD ? 'A day fills when you eat within 10% of your calorie goal.' : ovWho === ALL && picksNow().length ? 'A day fills when everything in your streak is done.' : ovWho === ALL && ovList.length > 1 ? 'A day fills when everything due is done.' : '';
+    $('ovNote').textContent = ovWho === ALL && picksNow().length ? 'A day fills when everything in your streak is done.' : ovWho === ALL && ovList.length > 1 ? 'A day fills when everything due is done.' : '';
     ovSmall(); ovBig();
   }
   $('ovBtn').addEventListener('click', () => {
     ovLoad(); ovAt = monthOf(todayKey()); ovYr = +ovAt.slice(0, 4);
     if (!ovList.some((h) => h.id === ovWho)) ovWho = ALL;
-    $('ovPick').classList.toggle('hidden', ovList.length < 2);
+    $('ovPick').classList.toggle('hidden', ovList.length + (picksNow().includes(FOOD) ? 1 : 0) < 2);
     $('ovPick').innerHTML = [{ id: ALL, name: picksNow().length ? 'My streak' : 'All' }, ...ovList].map((h) => `<button type="button" data-h="${esc(h.id)}">${esc(h.name)}</button>`).join('');
     ovPicked(); ov.open();
   });
@@ -1993,8 +1995,8 @@
   const fo = panel('fo'), kc = (n) => Math.round(n).toLocaleString();
   let foAt = '', foDay = null; // the month on show and the day opened below it
   const foSum = (k) => sum(peek(k).food || [], 'cal');
-  // on, lo or hi against that day's goal (within 10% is on), today too as you log; '' without a goal
-  function foState(k, v) { const g = goalOn(k); return !g ? '' : v > g * (1 + NEAR) ? 'hi' : v >= g * (1 - NEAR) ? 'on' : 'lo'; }
+  // on, lo or hi against that day's goal (within 5% is on), today too as you log; '' without a goal
+  function foState(k, v) { const g = goalOn(k); return !g ? '' : Math.abs(v - g) <= g * NEAR ? 'on' : v > g ? 'hi' : 'lo'; }
   const foDays = (m) => Array.from({ length: new Date(+m.slice(0, 4), +m.slice(5), 0).getDate() }, (_, i) => `${m}-${pad(i + 1)}`);
   const foLast = (m) => foDays(m).filter((k) => k <= todayKey() && foSum(k) > 0).pop() || null;
   function foDraw() {
@@ -2039,7 +2041,7 @@
   const picksNow = () => picksOn(todayKey());
   function streakDay(k) { // needs ovLoad() first
     const ids = picksOn(k), foodFrom = (picks().find((x) => x.ids.includes(FOOD)) || {}).from;
-    return dayState(k, [...ovList.filter((h) => h.id !== FOOD), { ...ovFood, from: [ovFood.from, foodFrom].filter(Boolean).sort()[0] }].filter((h) => ids.includes(h.id)));
+    return dayState(k, [...ovList, { ...ovFood, from: [ovFood.from, foodFrom].filter(Boolean).sort()[0] }].filter((h) => ids.includes(h.id)));
   }
   function streakNow() {
     let k = todayKey(), n = 0; if (streakDay(k) === 'open') k = addDays(k, -1);
@@ -2056,7 +2058,7 @@
     $('stBtn').classList.toggle('hidden', !on); document.querySelector('.hab-sum').classList.toggle('hidden', on); $('stSet').classList.toggle('hidden', !state.habits.length);
     if (!on) return;
     ovLoad();
-    const t = todayKey(), n = streakNow(), ids = picksNow(), due = [...ovList.filter((h) => h.id !== FOOD), ovFood].filter((h) => ids.includes(h.id)).map((h) => h.at(t)).filter((x) => x !== 'rest');
+    const t = todayKey(), n = streakNow(), ids = picksNow(), due = [...ovList, ovFood].filter((h) => ids.includes(h.id)).map((h) => h.at(t)).filter((x) => x !== 'rest');
     const done = due.filter((x) => x === 'on').length;
     $('stNum').textContent = n; $('stWord').textContent = 'day streak';
     $('stToday').textContent = !due.length ? 'Rest day today' : done === due.length ? 'Done for today' : `${done} of ${due.length} done today`;
@@ -2088,7 +2090,7 @@
     $('stTitle').innerHTML = live ? `${dayN(streakNow()).replace(' days', ' day')} streak${best > 1 ? ` <small>Longest ${best}</small>` : ''}` : 'Your daily streak';
     $('stWeek').innerHTML = live ? weekDraw('stw') : ''; $('stWeek').classList.toggle('hidden', !live);
     const goal = goalCals();
-    $('stList').innerHTML = [...state.habits.map((h) => ({ id: h.id, name: h.name })), { id: FOOD, name: 'Food', sub: goal ? `Eat within 10% of ${showNum(goal)} kcal` : 'Set a calorie goal in Goals first', no: !goal && !stIds.includes(FOOD) }]
+    $('stList').innerHTML = [...state.habits.map((h) => ({ id: h.id, name: h.name })), { id: FOOD, name: 'Food', sub: goal ? `Optional. Counts when you eat within 5% of ${showNum(goal)} kcal` : 'Set a calorie goal in Goals first', no: !goal && !stIds.includes(FOOD) }]
       .map((x) => { const on = stIds.includes(x.id); return `<button type="button" role="checkbox" aria-checked="${on}" data-id="${esc(x.id)}" class="${on ? 'on' : ''}"${x.no ? ' disabled' : ''}><span class="circle">${TICK}</span><span class="grow"><b>${esc(x.name)}</b>${x.sub ? `<small>${x.sub}</small>` : ''}</span></button>`; }).join('');
     $('stDone').textContent = live ? 'Done' : 'Start my streak'; $('stDone').disabled = !stIds.length; $('stOff').classList.toggle('hidden', !live);
     $('stAgain').classList.toggle('hidden', !live || streakDay(todayKey()) !== 'on');

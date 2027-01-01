@@ -1,8 +1,8 @@
 // The app's files are kept on the phone as one complete set: it opens at once, also with no network.
 // A new version is fetched in the background, checked, and only then takes over (app.js reloads the page when that is safe).
-const CACHE = 'streak-v39';
+const CACHE = 'streak-v40';
 const FONTS = 'streak-fonts';
-const HASH = {"index.html": "ddf34b9660cde3e8", "style.css": "765c48bf480d69d7", "app.js": "27554554eb5e929c", "fooddb.js": "35f9035e6a59cf95", "basics.js": "bb7a0673bb1a7144", "exercises.js": "e955b7186c06728c", "plan.js": "49c5a66f47bfc75d", "formulas.js": "a9f1ae7036a01aa2", "ingredients.js": "ff022983fc3315e3", "vendor/pdf.min.js": "978fd1b2d134a98e", "vendor/pdf.worker.min.js": "38cde5311957b86b", "manifest.json": "9a7d44f7e868fb07", "icon.svg": "d96d01eafa0fb626", "icon-180.png": "b364f1795b00f6aa", "icon-192.png": "60b8dbc30abb73a7", "icon-512.png": "d0d364396cf128a3"}; // a fingerprint of every file, filled in by tools/make_site.py
+const HASH = {"index.html": "ddf34b9660cde3e8", "style.css": "765c48bf480d69d7", "app.js": "0f64e31e4f76a162", "fooddb.js": "35f9035e6a59cf95", "basics.js": "bb7a0673bb1a7144", "exercises.js": "e955b7186c06728c", "plan.js": "49c5a66f47bfc75d", "formulas.js": "a9f1ae7036a01aa2", "ingredients.js": "ff022983fc3315e3", "vendor/pdf.min.js": "978fd1b2d134a98e", "vendor/pdf.worker.min.js": "38cde5311957b86b", "manifest.json": "9a7d44f7e868fb07", "icon.svg": "d96d01eafa0fb626", "icon-180.png": "b364f1795b00f6aa", "icon-192.png": "60b8dbc30abb73a7", "icon-512.png": "d0d364396cf128a3"}; // a fingerprint of every file, filled in by tools/make_site.py
 const FILES = ['index.html', 'style.css', 'app.js', 'fooddb.js', 'basics.js', 'exercises.js', 'plan.js', 'formulas.js', 'ingredients.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'manifest.json', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const ROOT = new URL('./', self.location).href;
 const keyOf = (f) => `${ROOT}${f}?${HASH[f] || CACHE}`;
