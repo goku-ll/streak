@@ -14,7 +14,7 @@
   const save = () => {
     const t = state.log[todayKey()], g = t && t.food && t.food.length ? goalCals() : 0;
     if (g) t.goal = g; // each day keeps the calorie goal it had, so a new goal doesn't rewrite old days in the overview
-    cheerSoon();
+    cheerReady(); cheerSoon();
     try { const s = JSON.stringify(state); localStorage.setItem(KEY, s); saved = s; }
     catch { toast('Could not save: storage is full or blocked'); }
   };
@@ -312,7 +312,7 @@
     return swipeWrap('div', `<article class="hcard swipe${big ? ' big' : ''}${tick ? ' done' : ''}" data-id="${h.id}" style="--c:${esc(h.color || COLORS[0])}">
       ${big ? '' : now ? `<button type="button" class="hit" data-today="${h.id}" aria-pressed="${tick}" aria-label="${name}, today"></button>` : `<button type="button" class="hit" data-open="${h.id}" aria-label="${name}, open ${ofMonth}"></button>`}
       <header class="hc-head"><i aria-hidden="true">${TICKED}</i><h3>${name}</h3></header>${stats}
-      <div class="mgrid"${big ? '' : ' aria-hidden="true"'}>${cells}</div>
+      <div class="mgrid"${big ? '' : ' aria-hidden="true"'}>${cells}</div>${big ? `<div class="hc-do"><button type="button" class="btn" data-edit="${h.id}">Edit name or colour</button><p>Swipe this card sideways to delete the habit.</p></div>` : ''}
       <button type="button" class="hc-more" data-open="${h.id}" aria-expanded="${big}" aria-label="${big ? 'Close' : 'Open'} ${ofMonth} for ${name}">${big ? 'Close' : '⋯'}</button>
     </article>`).replace('class="sw-wrap"', `class="sw-wrap${big ? ' wide' : ''}"`);
   }
@@ -325,6 +325,7 @@
       : 'Add your first habit, then tap it each day you do it.';
     renderStreak();
     $('habitCards').innerHTML = state.habits.map(monthHTML).join('');
+    renderTip();
     $('newHabitBtn').classList.toggle('hidden', !$('habitForm').classList.contains('hidden'));
   }
 
@@ -336,6 +337,7 @@
       card.querySelector('.hc-more').focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
     }
+    if (b.dataset.edit) { openEdit(b.dataset.edit); return; }
     const id = b.dataset.today || b.dataset.h, k = b.dataset.today ? todayKey() : b.dataset.k, d = day(k);
     if (d.habits[id]) delete d.habits[id]; else d.habits[id] = true;
     popHabit = d.habits[id] && k === todayKey() ? id : null; // only today's box moves
@@ -344,24 +346,36 @@
     const again = $('habitCards').querySelector(at); if (again) again.focus({ preventScroll: true });
     if (d.habits[id] && navigator.vibrate) navigator.vibrate(12);
   });
-  swipeable($('habitCards'), (id) => {
+  function removeHabit(id) {
     const i = state.habits.findIndex((x) => x.id === id);
     if (i < 0) return;
-    const h = state.habits[i]; const ticks = {};
+    const h = state.habits[i]; const ticks = {}, t = todayKey(), full = () => { ovLoad(); return picksNow().length > 0 && streakDay(t) === 'on'; }, was = full();
     Object.entries(state.log).forEach(([k, d]) => { if (d.habits[id]) { ticks[k] = d.habits[id]; delete d.habits[id]; } });
-    state.habits.splice(i, 1); save(); render();
+    state.habits.splice(i, 1); if (openHabit === id) openHabit = null;
+    if (!was && full()) state.streak.shown = t; // the day is now complete only because a habit went: nothing to celebrate
+    save(); render();
     toast(`Removed "${h.name}"`, () => {
       state.habits.splice(i, 0, h);
       Object.entries(ticks).forEach(([k, v]) => { day(k).habits[id] = v; });
       save(); render();
     });
-  });
+  }
+  swipeable($('habitCards'), (id) => { tipDone(); removeHabit(id); });
+  // one hint about swiping and editing, until you've done one of them or tapped it away; the first tile nudges sideways once to show what it means
+  let nudged = false;
+  function tipDone() { if (!state.tipHabits) { state.tipHabits = 1; $('habTip').classList.add('hidden'); save(); } }
+  function renderTip() {
+    const on = !state.tipHabits && state.habits.length > 0; $('habTip').classList.toggle('hidden', !on);
+    if (!on || nudged) return;
+    nudged = true;
+    setTimeout(() => { const w = $('habitCards').querySelector('.sw-wrap'); if (w && !state.tipHabits && view === 'habits') { w.classList.add('nudge'); setTimeout(() => w.classList.remove('nudge'), 1700); } }, 900);
+  }
+  $('habTipOk').addEventListener('click', tipDone);
 
   // new habit form
   let newColor = COLORS[0];
-  function renderSwatches() {
-    $('habitColors').innerHTML = COLORS.map((c) => `<button type="button" class="sw${c === newColor ? ' on' : ''}" style="--c:${c}" data-color="${c}" aria-label="Colour ${c}" aria-pressed="${c === newColor}"></button>`).join('');
-  }
+  const swatches = (now) => COLORS.map((c) => `<button type="button" class="sw${c === now ? ' on' : ''}" style="--c:${c}" data-color="${c}" aria-label="Colour ${c}" aria-pressed="${c === now}"></button>`).join('');
+  const renderSwatches = () => { $('habitColors').innerHTML = swatches(newColor); };
   $('habitColors').addEventListener('click', (e) => {
     const b = e.target.closest('[data-color]');
     if (b) { newColor = b.dataset.color; renderSwatches(); }
@@ -667,7 +681,7 @@
       if (phrase === r.nm) s += 0.3; else if (r.paren.includes(phrase) && !PLAIN.has(phrase)) s += 0.2;
       else if (r.ap && q.length > 1 && r.ap.includes(` ${phrase} `)) s += 0.1;
     }
-    if (r.usual) { if (r.usual.includes(phrase)) s += 0.5; }
+    if (r.usual) { if (r.usual.includes(phrase)) s += full ? 0.5 : 1; } // "hot water" is water, not a cocoa "made with water"
     if (r.ts.has('nfs') || /\bNS as to\b/.test(r.n)) s += 0.03;
     if (r.bare) s -= 0.05;
     if (r.mine) s += full && [...r.head].every((t) => used.has(t) || SOFT.has(t)) ? 0.6 : 0.15; // your own version of exactly this food comes first
@@ -1570,6 +1584,24 @@
     return api;
   }
   const me = panel('me');
+  // change a habit's name or colour: its ticks stay, and closing the panel keeps the change
+  let eh = null; // { id, color }
+  const ehPanel = panel('eh', () => {
+    const h = eh && state.habits.find((x) => x.id === eh.id), name = $('ehName').value.trim(), color = eh && eh.color; eh = null;
+    if (!h || ((!name || name === h.name) && color === h.color)) return true;
+    const old = { name: h.name, color: h.color }, put = (v) => { const x = state.habits.find((y) => y.id === h.id); if (x) Object.assign(x, v); save(); render(); };
+    put({ name: name || h.name, color });
+    toast('Saved', () => put(old), true);
+    return true;
+  });
+  function openEdit(id) {
+    const h = state.habits.find((x) => x.id === id); if (!h) return;
+    tipDone();
+    eh = { id, color: h.color }; $('ehName').value = h.name; $('ehColors').innerHTML = swatches(h.color);
+    ehPanel.open();
+  }
+  $('ehColors').addEventListener('click', (e) => { const b = e.target.closest('[data-color]'); if (b && eh) { eh.color = b.dataset.color; $('ehColors').innerHTML = swatches(eh.color); } });
+  $('ehForm').addEventListener('submit', (e) => { e.preventDefault(); ehPanel.close(); });
   const openMe = () => { fillProfile(); me.open(); };
   $('meBtn').addEventListener('click', openMe);
 
@@ -1940,7 +1972,7 @@
   }));
 
   // ---------- daily streak: picked activities, all done = the day counts ----------
-  // state.streak = { picks: [{ from: date, ids }], cheered: date }. A new choice counts from that day on, so older days keep the
+  // state.streak = { picks: [{ from: date, ids }], shown: the day the celebration was last seen }. A new choice counts from that day on, so older days keep the
   // choice they had; the first choice also counts for the days before it. Days are worked out from the ticks, never stored.
   const real = (ids) => ids.filter((id) => id === FOOD || state.habits.some((h) => h.id === id));
   const picks = () => (state.streak && state.streak.picks) || [];
@@ -2000,6 +2032,7 @@
     $('stList').innerHTML = [...state.habits.map((h) => ({ id: h.id, name: h.name })), { id: FOOD, name: 'Food', sub: goal ? `Eat within 10% of ${showNum(goal)} kcal` : 'Set a calorie goal in Goals first', no: !goal && !stIds.includes(FOOD) }]
       .map((x) => { const on = stIds.includes(x.id); return `<button type="button" role="checkbox" aria-checked="${on}" data-id="${esc(x.id)}" class="${on ? 'on' : ''}"${x.no ? ' disabled' : ''}><span class="circle">${TICK}</span><span class="grow"><b>${esc(x.name)}</b>${x.sub ? `<small>${x.sub}</small>` : ''}</span></button>`; }).join('');
     $('stDone').textContent = live ? 'Done' : 'Start my streak'; $('stDone').disabled = !stIds.length; $('stOff').classList.toggle('hidden', !live);
+    $('stAgain').classList.toggle('hidden', !live || streakDay(todayKey()) !== 'on');
   }
   function keepPicks() {
     const t = todayKey(), s = state.streak || (state.streak = { picks: [] }), last = s.picks[s.picks.length - 1];
@@ -2017,16 +2050,23 @@
     renderPicks(); [...$('stList').children].find((x) => x.dataset.id === id).focus({ preventScroll: true });
   });
   $('stDone').addEventListener('click', () => { if (!picksNow().length) keepPicks(); st.close(); });
+  $('stAgain').addEventListener('click', async () => { await st.close(); setTimeout(() => { if (!isShown('cheer')) cheer(); }, 250); });
   $('stOff').addEventListener('click', () => {
     const was = state.streak; state.streak = null; save(); render(); st.close();
     toast('Streak turned off', () => { state.streak = was; save(); render(); });
   });
 
-  // the celebration: once a day, as soon as no panel, question or Undo is on the screen
-  let cheerTimer = null;
+  // the celebration: every time the day goes from unfinished to finished, as soon as no panel, question or Undo is on the screen.
+  // streak.shown is the day it was really seen; opening a day again (an untick) clears it, so finishing once more brings it back
+  let cheerTimer = null, seenTimer = null;
+  function cheerReady() {
+    const s = state.streak, t = todayKey(); if (!s || s.shown !== t || isShown('cheer')) return;
+    ovLoad(); if (!picksNow().length || streakDay(t) !== 'on') s.shown = null;
+  }
+  function cheerSeen() { clearTimeout(seenTimer); if (state.streak && state.streak.shown !== todayKey()) { state.streak.shown = todayKey(); save(); } }
   function cheerSoon() { clearTimeout(cheerTimer); cheerTimer = setTimeout(cheerCheck, 450); }
   function cheerCheck() {
-    const t = todayKey(); if (!picksNow().length || state.streak.cheered === t) return;
+    const t = todayKey(); if (!picksNow().length || state.streak.shown === t || document.hidden || isShown('cheer')) return;
     ovLoad(); if (streakDay(t) !== 'on') return;
     if (document.body.classList.contains('sheet-open') || !$('modal').classList.contains('hidden') || $('toast').matches('.show.has-undo')) { cheerSoon(); return; }
     cheer();
@@ -2034,7 +2074,7 @@
   let cheerAt = 0, cheerFrom = null;
   function cheer() {
     const n = streakNow(), top = streakBest(), mo = +todayKey().slice(5, 7), el = $('cheer');
-    state.streak.cheered = todayKey(); save();
+    clearTimeout(seenTimer); seenTimer = setTimeout(() => { if (!document.hidden && isShown('cheer')) cheerSeen(); }, 2500); // closed or hidden before that: it comes again
     ['a', 'b', 'c'].forEach((l) => el.style.setProperty('--' + l, `var(--m${mo}${l})`));
     $('chOld').textContent = n - 1; $('chNew').textContent = n; el.classList.toggle('long', n > 999);
     $('chSay').innerHTML = `<span class="sr">${n} </span>${n === 1 ? 'day done' : 'days in a row'}`;
@@ -2047,7 +2087,8 @@
     if (navigator.vibrate) setTimeout(() => navigator.vibrate([15, 60, 30]), 1150);
   }
   function cheerEnd() {
-    if ($('cheer').classList.contains('hidden') || Date.now() - cheerAt < 400) return;
+    if ($('cheer').classList.contains('hidden') || Date.now() - cheerAt < 700) return;
+    cheerSeen();
     $('cheer').classList.add('hidden'); document.body.classList.remove('cheering');
     [...document.body.children].forEach((x) => { x.inert = false; });
     render();
@@ -2192,7 +2233,7 @@
   }
   const awake = () => { if (document.hidden) return; catchUp(); newDay(); if (view === 'food' && mealNow() !== mealFor) { mealClock(); renderMealSeg(); } };
   setInterval(awake, 60000);
-  document.addEventListener('visibilitychange', awake);
+  document.addEventListener('visibilitychange', () => { awake(); cheerSoon(); });
   ['focus', 'pageshow'].forEach((e) => window.addEventListener(e, awake));
   document.addEventListener('pointerdown', awake, true); // a tap right after waking the phone already counts for the new day
   window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) catchUp(); });
