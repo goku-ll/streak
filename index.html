@@ -67,6 +67,7 @@
         <button class="st-btn hidden" id="stBtn" type="button"><b id="stNum"></b><span><span id="stWord"></span><small id="stToday"></small></span></button>
         <button class="ov-btn" id="ovBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M10 18h10"/></svg>Overview</button>
       </div>
+      <div id="habTip" class="hab-tip hidden"><p><b>Swipe</b> a habit sideways to delete it. Tap <b>⋯</b> to edit it.</p><button type="button" id="habTipOk">Got it</button></div>
       <div id="habitCards"></div>
       <button class="btn add-btn" id="newHabitBtn" type="button">+ New habit</button>
       <form id="habitForm" class="card form hidden">
@@ -219,13 +220,25 @@
     <div class="grab" aria-hidden="true"></div>
     <h2 id="stTitle"></h2>
     <div id="stWeek"></div>
+    <button type="button" class="link st-again" id="stAgain">Play today's celebration</button>
     <div><p class="st-h">What counts each day</p><p class="muted small">When the last one is done, your day counts. Planned workout rest days don't break the streak.</p></div>
     <div id="stList" class="st-list"></div>
     <button type="button" class="btn primary" id="stDone"></button>
     <button type="button" class="link st-off" id="stOff">Turn off the streak</button>
   </div></div>
 
-  <!-- shown once a day, when everything in the streak is done -->
+  <!-- change a habit -->
+  <div id="eh" class="sheet"><div id="ehBox" class="sheet-box panel" role="dialog" aria-modal="true" aria-labelledby="ehTitle" tabindex="-1">
+    <div class="grab" aria-hidden="true"></div>
+    <h2 id="ehTitle">Edit habit</h2>
+    <form id="ehForm" class="form" novalidate>
+      <label class="field"><span>Name</span><input id="ehName" maxlength="40" autocomplete="off"></label>
+      <div class="field"><span>Colour</span><div class="swatches" id="ehColors" role="group" aria-label="Colour"></div></div>
+      <button type="submit" class="btn primary">Done</button>
+    </form>
+  </div></div>
+
+  <!-- shown each time everything in the streak gets done -->
   <div id="cheer" class="cheer hidden" role="dialog" aria-modal="true" aria-labelledby="chSay">
     <div class="ch-mid">
       <div class="ch-num" aria-hidden="true"><i></i><i></i><span id="chOld"></span><b id="chNew"></b></div>
