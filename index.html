@@ -45,13 +45,11 @@
       <div id="dateSub" class="date-sub"></div>
     </div>
     <button class="icon-btn" id="nextDay" aria-label="Next">›</button>
-    <!-- Food only: a small day button instead of the big date and arrows -->
-    <div class="food-top">
-      <h1>Food</h1>
-      <button class="link" id="dayBack" type="button">Back to today</button>
-      <button class="day-btn" id="dayBtn" type="button" aria-expanded="false" aria-controls="dayCal"><span id="dayText">Today</span> <i aria-hidden="true">▾</i></button>
-      <div class="cal-back hidden" id="calBack"></div>
-      <div class="cal hidden" id="dayCal" role="dialog" aria-label="Pick a day"></div>
+    <!-- Habits and Food: the name on the left, its overview on the right -->
+    <div class="ov-top">
+      <h1 id="topName"></h1>
+      <button class="ov-btn" id="ovBtn" type="button" aria-label="Overview of your habits, month by month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M10 18h10"/></svg>Overview</button>
+      <button class="ov-btn" id="foBtn" type="button" aria-label="Overview of your calories, month by month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M10 18h10"/></svg>Overview</button>
     </div>
     <button class="me-btn" id="meBtn" type="button" aria-label="Your profile"></button>
   </header>
@@ -65,9 +63,8 @@
           <button class="link" id="stSet" type="button">Set up a daily streak</button>
         </div>
         <button class="st-btn hidden" id="stBtn" type="button"><b id="stNum"></b><span><span id="stWord"></span><small id="stToday"></small></span></button>
-        <button class="ov-btn" id="ovBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M10 18h10"/></svg>Overview</button>
       </div>
-      <div id="habTip" class="hab-tip hidden"><p><b>Swipe</b> a habit sideways to delete it. Tap <b>⋯</b> to edit it.</p><button type="button" id="habTipOk">Got it</button></div>
+      <div id="habTip" class="hab-tip hidden"><p><b>Swipe left</b> for the next page. <b>Swipe right</b> on a habit to delete it, or tap <b>⋯</b> to edit it.</p><button type="button" id="habTipOk">Got it</button></div>
       <div id="habitCards"></div>
       <button class="btn add-btn" id="newHabitBtn" type="button">+ New habit</button>
       <form id="habitForm" class="card form hidden">
@@ -83,6 +80,7 @@
 
     <!-- FOOD -->
     <section id="view-food" class="view">
+      <div id="oldDay" class="old-day hidden"><b id="dayText"></b><button class="btn" id="dayBack" type="button">Back to today</button></div>
       <div class="card ring-card">
         <div class="ring" id="calRing">
           <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -98,7 +96,6 @@
           <div><span class="muted small">Goal</span><b id="calGoal">–</b></div>
           <div><span class="muted small">Eaten</span><b id="calEaten">0</b></div>
           <div><span class="muted small">Protein</span><b id="protEaten">0 g</b></div>
-          <button class="fo-btn" id="foBtn" type="button" aria-label="Overview: calories for past days"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M10 18h10"/></svg>Overview</button>
         </div>
       </div>
       <form id="foodForm" class="card form">
@@ -253,7 +250,8 @@
   <!-- monthly overview -->
   <div id="ov" class="sheet"><div id="ovBox" class="sheet-box panel" role="dialog" aria-modal="true" aria-labelledby="ovTitle" tabindex="-1">
     <div class="grab" aria-hidden="true"></div>
-    <div class="ov-head"><h2 id="ovTitle"></h2><span id="ovLine"></span></div>
+    <div class="fo-head"><h2 id="ovTitle"></h2><button type="button" class="icon-btn" id="ovBack" aria-label="Previous month">‹</button><button type="button" class="icon-btn" id="ovFwd" aria-label="Next month">›</button></div>
+    <p id="ovLine"></p>
     <div id="ovMonth"></div>
     <div class="ov-pick" id="ovPick" role="group" aria-label="Which habit"></div>
     <p class="muted small" id="ovNote"></p>
@@ -269,6 +267,7 @@
     <p id="foAvg"></p>
     <div id="foGrid"></div>
     <p id="foKey" class="fo-key"><span class="on">On goal</span><span class="lo">Under</span><span class="hi">Over</span></p>
+    <p id="foNoGoal">Colours show once you have a calorie goal. <button type="button" class="link" id="foSet">Set it</button></p>
     <div id="foInfo"></div>
     <button type="button" class="btn primary" id="foDone">Done</button>
   </div></div>

@@ -63,7 +63,7 @@
     toastTimer = setTimeout(() => t.classList.remove('show'), undo ? 5000 : 1800);
   }
 
-  // ---------- swipe a row sideways to remove it (touch, mouse or trackpad drag) ----------
+  // ---------- swipe a row to the right to remove it (touch, mouse or trackpad drag) ----------
   // Move and release are followed on the whole window, so leaving the row or a very quick flick can't lose them.
   // A removal redraws the list, so all waiting removals happen together once no swipe is in progress.
   let swiping = false;
@@ -71,6 +71,7 @@
   let removeTimer = null;
   const flushRemovals = () => { removeTimer = null; if (!swiping) removals.splice(0).forEach((f) => f()); };
   const flushSoon = (ms) => { clearTimeout(removeTimer); removeTimer = setTimeout(flushRemovals, ms); };
+  const atEdge = (e) => e.pointerType === 'touch' && (e.clientX < 16 || e.clientX > innerWidth - 16); // the phone's own back swipe starts there
   function swipeable(container, onRemove) {
     let el = null, pid = null, x0 = 0, y0 = 0, dx = 0, drag = false, block = false;
     const limit = () => Math.min(100, el.offsetWidth * 0.35);
@@ -78,25 +79,26 @@
     function track(x, y) {
       dx = x - x0; const dy = y - y0;
       if (!drag) {
+        if (dx < -10 && -dx > Math.abs(dy) * 1.2) { finish(false); return; } // to the left is the next page, see below
         if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
           drag = true; el.classList.add('dragging');
           try { container.setPointerCapture(pid); } catch { /* pointer already released */ }
         } else { if (Math.abs(dy) > 12) finish(false); return; }
       }
+      dx = Math.max(0, dx);
       el.style.transform = `translateX(${dx}px)`;
-      el.parentElement.classList.toggle('far', Math.abs(dx) > limit());
-      el.parentElement.dataset.dir = dx > 0 ? 'r' : 'l';
+      el.parentElement.classList.toggle('far', dx > limit());
     }
     function finish(released) {
       if (!el) return;
-      const s = el, gone = released && drag && Math.abs(dx) > limit();
+      const s = el, gone = released && drag && dx > limit();
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
       if (drag) { block = true; setTimeout(() => { block = false; }, 50); }
       el = null; swiping = false;
       if (gone) {
         s.classList.remove('dragging'); s.dataset.gone = '1';
-        s.style.transform = `translateX(${dx > 0 ? 110 : -110}%)`;
+        s.style.transform = 'translateX(110%)';
         if (navigator.vibrate) navigator.vibrate(10);
         const id = s.dataset.id;
         removals.push(() => onRemove(id)); flushSoon(160);
@@ -111,7 +113,7 @@
     const cancel = (e) => { if (e.pointerId === pid) finish(false); };
     container.addEventListener('pointerdown', (e) => {
       const s = e.target.closest('.swipe');
-      if (!s || s.dataset.gone || e.button > 0 || e.target.closest('input,select,textarea')) return;
+      if (!s || s.dataset.gone || e.button > 0 || atEdge(e) || e.target.closest('input,select,textarea')) return;
       if (el) { if (e.pointerType === 'touch' && !e.isPrimary) return; finish(false); }
       el = s; pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = 0; drag = false; swiping = true;
       window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
@@ -120,7 +122,7 @@
     // a swipe shouldn't also count as a tap
     container.addEventListener('click', (e) => { if (block) { e.stopPropagation(); e.preventDefault(); block = false; } }, true);
   }
-  const swipeWrap = (tag, inner) => `<${tag} class="sw-wrap"><div class="sw-bg" aria-hidden="true"><span>Remove</span><span>Remove</span></div>${inner}</${tag}>`;
+  const swipeWrap = (tag, inner) => `<${tag} class="sw-wrap"><div class="sw-bg" aria-hidden="true"><span>Remove</span></div>${inner}</${tag}>`;
 
   // small forms that open on a tap: a tap anywhere outside folds them; scrolling doesn't, nor a panel opened on top
   function foldOutside(id, close) {
@@ -162,34 +164,61 @@
   }
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
 
-  // ---------- header: month on Habits, week on Workout, day button on Food ----------
+  // ---------- swipe sideways to the next or previous page ----------
+  // A swipe to the right that starts on something you can swipe away belongs to that row (see swipeable).
+  const PAGES = ['habits', 'food', 'workout', 'goals'];
+  {
+    let on = false, drag = false, pid, x0, y0, t0, dx, row, page, block = false;
+    const scrolls = (n) => { for (; n && n !== document.body; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false; };
+    const rest = () => { if (page) { page.style.transform = page.style.opacity = ''; page.classList.remove('moving'); } };
+    const end = (e) => {
+      if (!on || (e && e.pointerId !== pid)) return;
+      on = false; if (!drag) return;
+      drag = false; block = true; setTimeout(() => { block = false; }, 60);
+      const to = PAGES[PAGES.indexOf(view) + (dx < 0 ? 1 : -1)], far = Math.abs(dx), quick = far > 36 && far / (Date.now() - t0) > 0.4;
+      const go = e && e.type === 'pointerup' && to && (far > Math.min(90, innerWidth * 0.24) || quick), left = dx < 0;
+      rest(); if (!go) return;
+      if (document.activeElement && page.contains(document.activeElement)) document.activeElement.blur(); // saves what was typed
+      show(to);
+      const next = $('view-' + to); next.classList.add(left ? 'from-right' : 'from-left');
+      setTimeout(() => next.classList.remove('from-right', 'from-left'), 260);
+    };
+    document.addEventListener('pointerdown', (e) => {
+      if (on) { dx = 0; end({ pointerId: pid, type: 'pointercancel' }); return; } // a second finger: not a swipe
+      const n = e.target, a = document.activeElement;
+      if (e.pointerType === 'mouse' || !e.isPrimary || atEdge(e) || onTop() || n.closest('.sheet, .toast') || (n === a && /^(INPUT|TEXTAREA)$/.test(n.tagName)) || scrolls(n)) return;
+      on = true; drag = false; pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); dx = 0; row = !!n.closest('.swipe'); page = $('view-' + view);
+    });
+    document.addEventListener('pointermove', (e) => {
+      if (!on || e.pointerId !== pid) return;
+      dx = e.clientX - x0; const dy = Math.abs(e.clientY - y0);
+      if (!drag) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > dy * 1.2) { if (row && dx > 0) { on = false; return; } drag = true; page.classList.add('moving'); } else { if (dy > 12) on = false; return; }
+      }
+      const way = PAGES[PAGES.indexOf(view) + (dx < 0 ? 1 : -1)];
+      page.style.transform = `translateX(${way ? dx : dx * 0.18}px)`; page.style.opacity = way ? 1 - Math.min(0.7, Math.abs(dx) / innerWidth) : 1;
+    });
+    document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+    document.addEventListener('click', (e) => { if (block) { block = false; e.stopPropagation(); e.preventDefault(); } }, true); // a swipe isn't also a tap
+  }
+
+  // ---------- header: name and Overview on Habits and Food, week on Workout ----------
   const monthOf = (k) => k.slice(0, 7);
-  let month = monthOf(todayKey());
+  let month = monthOf(todayKey()); // the month shown in the habit opened with the dots; the small tiles always show this month
   const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
-  $('prevDay').addEventListener('click', () => {
-    if (view === 'habits') month = addMonths(month, -1); else wday = addDays(wday, -7);
-    render();
-  });
-  $('nextDay').addEventListener('click', () => {
-    if (view === 'habits') { if (month < monthOf(todayKey())) month = addMonths(month, 1); }
-    else wday = addDays(wday, 7);
-    render();
-  });
+  [['prevDay', -7], ['nextDay', 7]].forEach(([i, by]) => $(i).addEventListener('click', () => { wday = addDays(wday, by); render(); }));
 
   function renderHeader() {
     const t = todayKey();
     ['prevDay', 'nextDay'].forEach((i) => $(i).classList.toggle('off', view === 'goals')); // a goal isn't for one day
-    document.querySelector('.top').classList.toggle('on-food', view === 'food');
-    if (view === 'food') { renderDayBtn(); return; }
-    calOpen(false);
-    if (view === 'goals') { $('dateLabel').textContent = 'Goals'; $('dateSub').textContent = ''; return; }
-    if (view === 'habits') {
-      const [y, m] = month.split('-').map(Number);
-      $('dateLabel').textContent = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long' });
-      $('dateSub').textContent = String(y);
-      $('nextDay').disabled = month >= monthOf(t);
-      return;
+    const named = view === 'habits' || view === 'food';
+    document.querySelector('.top').classList.toggle('named', named);
+    if (named) {
+      $('topName').textContent = view === 'food' ? 'Food' : fromKey(t).toLocaleDateString(undefined, { month: 'long' });
+      $('ovBtn').classList.toggle('hidden', view !== 'habits'); $('foBtn').classList.toggle('hidden', view !== 'food');
+      renderOldDay(); return;
     }
+    if (view === 'goals') { $('dateLabel').textContent = 'Goals'; $('dateSub').textContent = ''; return; }
     if (view === 'workout') {
       const a = monday(wday), b = addDays(a, 6), now = monday(t), f = (k) => fromKey(k).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
       $('dateLabel').textContent = a === now ? 'This week' : a === addDays(now, 7) ? 'Next week' : a === addDays(now, -7) ? 'Last week' : f(a);
@@ -199,41 +228,15 @@
     }
   }
 
-  // ---------- Food: day button with a small calendar ----------
-  let calMonth = null; // the month on show, null while closed
-  function renderDayBtn() {
-    const t = todayKey(), d = fromKey(current), f = (o) => d.toLocaleDateString(undefined, o);
-    $('dayText').textContent = current === t ? 'Today' : current === addDays(t, -1) ? 'Yesterday'
-      : `${current.slice(0, 4) === t.slice(0, 4) ? f({ weekday: 'short' }) + ' ' : ''}${d.getDate()} ${f({ month: 'short' })}${current.slice(0, 4) === t.slice(0, 4) ? '' : ' ' + d.getFullYear()}`;
-    $('dayBtn').setAttribute('aria-label', `Day: ${f({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. Pick another day`);
-    $('dayBack').classList.toggle('hidden', current === t);
-    if (calMonth) renderCal();
+  // Food shows today; another day is opened from the Overview, and a line on top then says which day it is
+  function renderOldDay() {
+    const t = todayKey(), old = current !== t;
+    $('oldDay').classList.toggle('hidden', !old); if (!old) return;
+    const date = fromKey(current).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(current.slice(0, 4) === t.slice(0, 4) ? {} : { year: 'numeric' }) });
+    $('dayText').innerHTML = `${esc(date)}${current === addDays(t, -1) ? '<small>Yesterday</small>' : ''}`;
   }
-  function renderCal() {
-    const t = todayKey(), [y, m] = calMonth.split('-').map(Number), first = new Date(y, m - 1, 1), blanks = (first.getDay() + 6) % 7;
-    const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
-      const k = `${calMonth}-${pad(i + 1)}`, has = peek(k).food.length > 0;
-      return `<button type="button" data-day="${k}" class="${k === current ? 'on' : ''}${k === t ? ' now' : ''}${has ? ' has' : ''}"${k > t ? ' disabled' : ''}${k === current ? ' aria-current="date"' : ''} aria-label="${fromKey(k).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}${has ? ', food logged' : ''}">${i + 1}</button>`;
-    });
-    $('dayCal').innerHTML = `<div class="cal-head"><button type="button" class="icon-btn" data-go="-1" aria-label="Previous month">‹</button><b>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b><button type="button" class="icon-btn" data-go="1" aria-label="Next month"${calMonth >= monthOf(t) ? ' disabled' : ''}>›</button></div>
-      <div class="cal-grid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span>${x}</span>`).join('')}${'<i></i>'.repeat(blanks)}${days.join('')}</div>`;
-  }
-  function calOpen(open) {
-    if (!open && !calMonth) return;
-    calMonth = open ? monthOf(current) : null;
-    $('dayCal').classList.toggle('hidden', !open); $('calBack').classList.toggle('hidden', !open); $('dayBtn').setAttribute('aria-expanded', open);
-    if (open) renderCal();
-  }
-  const goDay = (k) => { current = k; calOpen(false); render(); };
-  $('dayBtn').addEventListener('click', () => calOpen(!calMonth));
-  $('dayBack').addEventListener('click', () => goDay(todayKey()));
-  $('calBack').addEventListener('click', () => calOpen(false));
-  $('dayCal').addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.go) { calMonth = addMonths(calMonth, +b.dataset.go); renderCal(); const s = $('dayCal').querySelector(`[data-go="${b.dataset.go}"]`); if (!s.disabled) s.focus(); }
-    else { goDay(b.dataset.day); $('dayBtn').focus(); }
-  });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && calMonth) { calOpen(false); $('dayBtn').focus(); } });
+  const goDay = (k) => { current = k; render(); };
+  $('dayBack').addEventListener('click', () => { goDay(todayKey()); window.scrollTo(0, 0); });
 
   // ---------- calorie goal ----------
   const ageOf = (p) => {
@@ -295,24 +298,24 @@
   let openHabit = null, popHabit = null; // the habit whose month is open; the one just ticked
   const TICKED = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>';
   function monthHTML(h) {
-    const [y, m] = month.split('-').map(Number), t = todayKey(), big = openHabit === h.id, now = month === monthOf(t);
+    const t = todayKey(), big = openHabit === h.id, at = big ? month : monthOf(t), [y, m] = at.split('-').map(Number);
     const days = new Date(y, m, 0).getDate(), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
     let done = 0, upto = 0;
     let cells = WEEK.map((d) => `<span class="wd">${d}</span>`).join('') + '<span></span>'.repeat(lead);
     for (let d = 1; d <= days; d++) {
-      const k = `${month}-${pad(d)}`, on = isDone(h, k), future = k > t;
+      const k = `${at}-${pad(d)}`, on = isDone(h, k), future = k > t;
       if (!future) upto++;
       if (on) done++;
       const cls = `box${on ? ' on' : ''}${k === t ? ' today' : ''}${future ? ' later' : ''}${k === t && popHabit === h.id ? ' pop' : ''}`;
       const label = `${h.name}, ${fromKey(k).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
       cells += big ? `<button type="button" class="${cls}" data-h="${h.id}" data-k="${k}" ${future ? 'disabled' : ''} aria-pressed="${on}" aria-label="${esc(label)}">${d}</button>` : `<span class="${cls}">${d}</span>`;
     }
-    const tick = now && isDone(h, t), name = esc(h.name), ofMonth = ovName(month, { month: 'long' });
+    const tick = isDone(h, t), name = esc(h.name), ofMonth = ovName(at, { month: 'long', ...(at.slice(0, 4) === t.slice(0, 4) ? {} : { year: 'numeric' }) });
     const stats = big ? `<div class="hc-stats"><span><b>${done}</b>/${upto} days</span><span><b>${upto ? Math.round((done / upto) * 100) : 0}%</b></span><span>In a row <b>${streak(h)}</b></span><span>Best <b>${best(h)}</b></span></div>` : '';
     return swipeWrap('div', `<article class="hcard swipe${big ? ' big' : ''}${tick ? ' done' : ''}" data-id="${h.id}" style="--c:${esc(h.color || COLORS[0])}">
-      ${big ? '' : now ? `<button type="button" class="hit" data-today="${h.id}" aria-pressed="${tick}" aria-label="${name}, today"></button>` : `<button type="button" class="hit" data-open="${h.id}" aria-label="${name}, open ${ofMonth}"></button>`}
-      <header class="hc-head"><i aria-hidden="true">${TICKED}</i><h3>${name}</h3></header>${stats}
-      <div class="mgrid"${big ? '' : ' aria-hidden="true"'}>${cells}</div>${big ? `<div class="hc-do"><button type="button" class="btn" data-edit="${h.id}">Edit name or colour</button><p>Swipe this card sideways to delete the habit.</p></div>` : ''}
+      ${big ? '' : `<button type="button" class="hit" data-today="${h.id}" aria-pressed="${tick}" aria-label="${name}, today"></button>`}
+      <header class="hc-head"><i aria-hidden="true">${TICKED}</i><h3>${name}</h3></header>${big ? `<div class="hc-month"><b>${ofMonth}</b><button type="button" class="icon-btn" data-by="-1" aria-label="Previous month">‹</button><button type="button" class="icon-btn" data-by="1" aria-label="Next month"${at >= monthOf(t) ? ' disabled' : ''}>›</button></div>` : ''}${stats}
+      <div class="mgrid"${big ? '' : ' aria-hidden="true"'}>${cells}</div>${big ? `<div class="hc-do"><button type="button" class="btn" data-edit="${h.id}">Edit name or colour</button><p>Swipe this card right to delete the habit.</p></div>` : ''}
       <button type="button" class="hc-more" data-open="${h.id}" aria-expanded="${big}" aria-label="${big ? 'Close' : 'Open'} ${ofMonth} for ${name}">${big ? 'Close' : '⋯'}</button>
     </article>`).replace('class="sw-wrap"', `class="sw-wrap${big ? ' wide' : ''}"`);
   }
@@ -332,12 +335,17 @@
   $('habitCards').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.dataset.open) {
-      const id = b.dataset.open; openHabit = openHabit === id ? null : id; renderHabits();
+      const id = b.dataset.open; openHabit = openHabit === id ? null : id; month = monthOf(todayKey()); renderHabits();
       const card = [...document.querySelectorAll('.hcard')].find((x) => x.dataset.id === id);
       card.querySelector('.hc-more').focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
     }
     if (b.dataset.edit) { openEdit(b.dataset.edit); return; }
+    if (b.dataset.by) {
+      month = addMonths(month, +b.dataset.by); renderHabits();
+      const s = $('habitCards').querySelector(`[data-by="${b.dataset.by}"]`); if (s && !s.disabled) s.focus({ preventScroll: true });
+      return;
+    }
     const id = b.dataset.today || b.dataset.h, k = b.dataset.today ? todayKey() : b.dataset.k, d = day(k);
     if (d.habits[id]) delete d.habits[id]; else d.habits[id] = true;
     popHabit = d.habits[id] && k === todayKey() ? id : null; // only today's box moves
@@ -361,14 +369,15 @@
     });
   }
   swipeable($('habitCards'), (id) => { tipDone(); removeHabit(id); });
-  // one hint about swiping and editing, until you've done one of them or tapped it away; the first tile nudges sideways once to show what it means
+  // one hint about swiping and editing, until you've done one of them or tapped it away; the first tile nudges to the right once to show what it means
   let nudged = false;
-  function tipDone() { if (!state.tipHabits) { state.tipHabits = 1; $('habTip').classList.add('hidden'); save(); } }
+  const tipSeen = () => state.tipHabits >= 2; // 2: the hint changed when swiping left began to change pages
+  function tipDone() { if (!tipSeen()) { state.tipHabits = 2; $('habTip').classList.add('hidden'); save(); } }
   function renderTip() {
-    const on = !state.tipHabits && state.habits.length > 0; $('habTip').classList.toggle('hidden', !on);
+    const on = !tipSeen() && state.habits.length > 0; $('habTip').classList.toggle('hidden', !on);
     if (!on || nudged) return;
     nudged = true;
-    setTimeout(() => { const w = $('habitCards').querySelector('.sw-wrap'); if (w && !state.tipHabits && view === 'habits') { w.classList.add('nudge'); setTimeout(() => w.classList.remove('nudge'), 1700); } }, 900);
+    setTimeout(() => { const w = $('habitCards').querySelector('.sw-wrap'); if (w && !tipSeen() && view === 'habits') { w.classList.add('nudge'); setTimeout(() => w.classList.remove('nudge'), 1700); } }, 900);
   }
   $('habTipOk').addEventListener('click', tipDone);
 
@@ -1066,7 +1075,7 @@
         <ul class="list">${items.map((f) => swipeWrap('li', `<div class="item swipe" data-id="${f.id}">
           <button type="button" class="grow tap" data-edit-food="${f.id}" aria-label="Change ${esc(f.name)}"><div class="title">${esc(f.name)}</div><div class="sub">${f.cal} kcal${f.prot ? ` · ${f.prot} g protein` : ''}</div></button>
           <span class="chev" aria-hidden="true">›</span></div>`)).join('')}</ul></div>`;
-    }).join('') + (d.food.length ? '<p class="hint">Tap a food to change it. Swipe it sideways to remove it.</p>' : '') || '<p class="empty">No food logged for this day yet.</p>';
+    }).join('') + (d.food.length ? '<p class="hint">Tap a food to change it. Swipe it right to remove it.</p>' : '') || '<p class="empty">No food logged for this day yet.</p>';
 
 
   }
@@ -1939,8 +1948,12 @@
   }
   const ovName = (m, o) => fromKey(m + '-01').toLocaleDateString(undefined, o);
   const ovSay = (m) => `${ovName(m, { month: 'long', year: 'numeric' })}: ${dayN(ovCount(m))} done. ${ovText(m)}`;
+  const monthTitle = (m) => `${ovName(m, { month: 'long' })}${m.slice(0, 4) === todayKey().slice(0, 4) ? '' : ` <small>${m.slice(0, 4)}</small>`}`;
+  const backTo = (first) => [monthOf(first), addMonths(monthOf(todayKey()), -12)].sort()[0]; // how far back the overviews go: a year, or to the first day logged
   function ovBig() {
-    $('ovTitle').textContent = ovName(ovAt, { month: 'long' }); $('ovLine').textContent = ovText(ovAt); $('ovLine').classList.toggle('full', ovMonth(ovAt).full);
+    const now = monthOf(todayKey());
+    $('ovTitle').innerHTML = monthTitle(ovAt); $('ovBack').disabled = ovAt <= backTo(ovFirst); $('ovFwd').disabled = ovAt >= now;
+    $('ovLine').textContent = ovText(ovAt); $('ovLine').classList.toggle('full', ovMonth(ovAt).full);
     $('ovMonth').innerHTML = ovDraw(ovAt, true);
     $('ovYear').querySelectorAll('button').forEach((b) => b.setAttribute('aria-current', b.dataset.m === ovAt));
   }
@@ -1958,7 +1971,7 @@
     ovSmall(); ovBig();
   }
   $('ovBtn').addEventListener('click', () => {
-    ovLoad(); ovAt = month; ovYr = +month.slice(0, 4);
+    ovLoad(); ovAt = monthOf(todayKey()); ovYr = +ovAt.slice(0, 4);
     if (!ovList.some((h) => h.id === ovWho)) ovWho = ALL;
     $('ovPick').classList.toggle('hidden', ovList.length < 2);
     $('ovPick').innerHTML = [{ id: ALL, name: picksNow().length ? 'My streak' : 'All' }, ...ovList].map((h) => `<button type="button" data-h="${esc(h.id)}">${esc(h.name)}</button>`).join('');
@@ -1969,6 +1982,11 @@
   $('ovYear').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { ovAt = b.dataset.m; ovBig(); $('ovBox').scrollTo({ top: 0, behavior: 'smooth' }); } });
   [['ovPrev', -1], ['ovNext', 1]].forEach(([i, by]) => $(i).addEventListener('click', () => {
     ovYr += by; const now = monthOf(todayKey()); ovAt = `${ovYr}-12` > now ? now : `${ovYr}-12`; ovSmall(); ovBig();
+  }));
+
+  [['ovBack', -1], ['ovFwd', 1]].forEach(([i, by]) => $(i).addEventListener('click', () => {
+    ovAt = addMonths(ovAt, by); const y = +ovAt.slice(0, 4); if (y !== ovYr) { ovYr = y; ovSmall(); }
+    ovBig(); if ($(i).disabled) $('ovBox').focus({ preventScroll: true });
   }));
 
   // ---------- calorie record: a month where each day fills like a glass towards its goal ----------
@@ -1983,21 +2001,21 @@
     ovLoad();
     const t = todayKey(), days = foDays(foAt), past = days.filter((k) => k < t && foSum(k) > 0), goal = days.some((k) => foSum(k) > 0 && goalOn(k)), top = Math.max(1, ...days.map(foSum));
     const first = Object.keys(state.log).filter((k) => (state.log[k].food || []).length).sort()[0] || t;
-    $('foTitle').innerHTML = `${ovName(foAt, { month: 'long' })}${foAt.slice(0, 4) === t.slice(0, 4) ? '' : ` <small>${foAt.slice(0, 4)}</small>`}`;
-    $('foPrev').disabled = foAt <= monthOf(first); $('foNext').disabled = foAt >= monthOf(t);
+    $('foTitle').innerHTML = monthTitle(foAt);
+    $('foPrev').disabled = foAt <= backTo(first); $('foNext').disabled = foAt >= monthOf(t);
     $('foAvg').innerHTML = past.length ? `<b>${kc(past.reduce((a, k) => a + foSum(k), 0) / past.length)}</b> kcal a day on average, from ${past.length === 1 ? '1 full day' : `${past.length} full days`}` : days.some((k) => foSum(k) > 0) ? 'Your average shows from tomorrow, once a full day is done.' : 'No food logged this month.';
     $('foGrid').innerHTML = WEEK.map((d) => `<span>${d}</span>`).join('') + '<i></i>'.repeat((fromKey(days[0]).getDay() + 6) % 7) + days.map((k) => {
       const v = foSum(k), g = goalOn(k), st = v ? foState(k, v) : '', say = { on: 'on goal', lo: 'under goal', hi: 'over goal', now: 'so far' }[st];
       return `<button type="button" data-k="${k}" class="${st}${k === t ? ' today' : ''}" aria-pressed="${k === foDay}"${k > t ? ' disabled' : ''} aria-label="${fromKey(k).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}${k > t ? '' : v ? `, ${kc(v)} kcal${say ? ', ' + say : ''}` : ', nothing logged'}"><u style="height:${v ? Math.max(6, Math.min(100, (v / (g || top)) * 100)) : 0}%"></u><b>${+k.slice(8)}</b><small>${v ? kc(v) : k > t ? '' : '–'}</small></button>`;
     }).join('');
-    $('foKey').classList.toggle('hidden', !goal);
+    $('foKey').classList.toggle('hidden', !goal); $('foNoGoal').classList.toggle('hidden', goal || !!goalCals());
     foInfo();
   }
   function foInfo() {
     const box = $('foInfo'), k = foDay, t = todayKey(); box.classList.toggle('hidden', !k); if (!k) return;
     const food = peek(k).food || [], v = foSum(k), g = goalOn(k), st = foState(k, v), p = Math.round(sum(food, 'prot')), off = Math.abs(v - g);
-    const line = !v ? 'This day is left out of the average.' : !g ? 'Set a calorie goal in Goals to compare.' : st === 'now' ? `${kc(g - v)} left of ${kc(g)}` : st === 'on' ? `On goal (${kc(g)})` : `${kc(off)} ${v > g ? 'over' : 'under'} your goal of ${kc(g)}`;
-    box.innerHTML = `<p>${k === t ? 'Today so far' : fromKey(k).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p><strong>${v ? `${kc(v)} kcal` : 'Nothing logged'}</strong><p>${line}${p ? ` · ${p} g protein` : ''}</p>`
+    const line = !v ? 'This day is left out of the average.' : !g ? '' : st === 'now' ? `${kc(g - v)} left of ${kc(g)}` : st === 'on' ? `On goal (${kc(g)})` : `${kc(off)} ${v > g ? 'over' : 'under'} your goal of ${kc(g)}`;
+    box.innerHTML = `<p>${k === t ? 'Today so far' : fromKey(k).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p><strong>${v ? `${kc(v)} kcal` : 'Nothing logged'}</strong><p>${[line, p ? `${p} g protein` : ''].filter(Boolean).join(' · ')}</p>`
       + ['Breakfast', 'Lunch', 'Dinner', 'Snack'].map((m) => { const l = food.filter((f) => f.meal === m); return l.length ? `<div class="fo-meal"><span><b>${m}</b><small>${esc(l.map((f) => shortName(f.name.split(' · ')[0])).join(', '))}</small></span><b>${kc(sum(l, 'cal'))}</b></div>` : ''; }).join('')
       + `<button type="button" class="btn" id="foGo">${food.length ? 'Open this day to change it' : 'Add food for this day'}</button>`;
   }
@@ -2010,6 +2028,7 @@
   });
   $('foInfo').addEventListener('click', async (e) => { if (!e.target.closest('#foGo')) return; const k = foDay; await fo.close(); goDay(k); window.scrollTo(0, 0); });
   $('foDone').addEventListener('click', () => fo.close());
+  $('foSet').addEventListener('click', async () => { await fo.close(); show('goals'); });
 
   // ---------- daily streak: picked activities, all done = the day counts ----------
   // state.streak = { picks: [{ from: date, ids }], shown: the day the celebration was last seen }. A new choice counts from that day on, so older days keep the
