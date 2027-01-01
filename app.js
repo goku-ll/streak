@@ -7,14 +7,15 @@
 
   // ---------- storage ----------
   const blank = () => ({ habits: [], log: {}, profile: null, foods: {}, workout: null });
-  let state;
-  try { state = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)) || {}); }
+  let state, saved = null; // saved: the text last read or written, to notice another open copy of the app
+  try { saved = localStorage.getItem(KEY); } catch { /* blocked */ }
+  try { state = Object.assign(blank(), JSON.parse(saved) || {}); }
   catch { state = blank(); }
   const save = () => {
     const t = state.log[todayKey()], g = t && t.food && t.food.length ? goalCals() : 0;
     if (g) t.goal = g; // each day keeps the calorie goal it had, so a new goal doesn't rewrite old days in the overview
     cheerSoon();
-    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    try { const s = JSON.stringify(state); localStorage.setItem(KEY, s); saved = s; }
     catch { toast('Could not save: storage is full or blocked'); }
   };
 
@@ -290,31 +291,30 @@
     return b;
   }
 
+  // a tile per habit: tap it to tick today. The dots button opens the whole month, where any day can be changed.
+  let openHabit = null, popHabit = null; // the habit whose month is open; the one just ticked
+  const TICKED = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>';
   function monthHTML(h) {
-    const [y, m] = month.split('-').map(Number);
-    const days = new Date(y, m, 0).getDate();
-    const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
-    const t = todayKey();
+    const [y, m] = month.split('-').map(Number), t = todayKey(), big = openHabit === h.id, now = month === monthOf(t);
+    const days = new Date(y, m, 0).getDate(), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
     let done = 0, upto = 0;
     let cells = WEEK.map((d) => `<span class="wd">${d}</span>`).join('') + '<span></span>'.repeat(lead);
     for (let d = 1; d <= days; d++) {
-      const k = `${month}-${pad(d)}`;
-      const on = isDone(h, k);
-      const future = k > t;
+      const k = `${month}-${pad(d)}`, on = isDone(h, k), future = k > t;
       if (!future) upto++;
       if (on) done++;
+      const cls = `box${on ? ' on' : ''}${k === t ? ' today' : ''}${future ? ' later' : ''}${k === t && popHabit === h.id ? ' pop' : ''}`;
       const label = `${h.name}, ${fromKey(k).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
-      cells += `<button class="box${on ? ' on' : ''}${k === t ? ' today' : ''}" data-h="${h.id}" data-k="${k}" ${future ? 'disabled' : ''} aria-pressed="${on}" aria-label="${esc(label)}">${d}</button>`;
+      cells += big ? `<button type="button" class="${cls}" data-h="${h.id}" data-k="${k}" ${future ? 'disabled' : ''} aria-pressed="${on}" aria-label="${esc(label)}">${d}</button>` : `<span class="${cls}">${d}</span>`;
     }
-    const s = streak(h);
-    const pct = upto ? Math.round((done / upto) * 100) : 0;
-    return swipeWrap('div', `<article class="hcard swipe" data-id="${h.id}" style="--c:${esc(h.color || COLORS[0])}">
-      <header class="hc-head">
-        <h3>${esc(h.name)}</h3>
-      </header>
-      <div class="hc-stats"><span><b>${done}</b>/${upto} days</span><span><b>${pct}%</b></span><span>In a row <b>${s}</b></span><span>Best <b>${best(h)}</b></span></div>
-      <div class="mgrid">${cells}</div>
-    </article>`);
+    const tick = now && isDone(h, t), name = esc(h.name), ofMonth = ovName(month, { month: 'long' });
+    const stats = big ? `<div class="hc-stats"><span><b>${done}</b>/${upto} days</span><span><b>${upto ? Math.round((done / upto) * 100) : 0}%</b></span><span>In a row <b>${streak(h)}</b></span><span>Best <b>${best(h)}</b></span></div>` : '';
+    return swipeWrap('div', `<article class="hcard swipe${big ? ' big' : ''}${tick ? ' done' : ''}" data-id="${h.id}" style="--c:${esc(h.color || COLORS[0])}">
+      ${big ? '' : now ? `<button type="button" class="hit" data-today="${h.id}" aria-pressed="${tick}" aria-label="${name}, today"></button>` : `<button type="button" class="hit" data-open="${h.id}" aria-label="${name}, open ${ofMonth}"></button>`}
+      <header class="hc-head"><i aria-hidden="true">${TICKED}</i><h3>${name}</h3></header>${stats}
+      <div class="mgrid"${big ? '' : ' aria-hidden="true"'}>${cells}</div>
+      <button type="button" class="hc-more" data-open="${h.id}" aria-expanded="${big}" aria-label="${big ? 'Close' : 'Open'} ${ofMonth} for ${name}">${big ? 'Close' : '⋯'}</button>
+    </article>`).replace('class="sw-wrap"', `class="sw-wrap${big ? ' wide' : ''}"`);
   }
 
   function renderHabits() {
@@ -322,22 +322,27 @@
     const doneToday = state.habits.filter((h) => isDone(h, t)).length;
     $('habitSummary').textContent = state.habits.length
       ? `Today: ${doneToday} of ${state.habits.length} done`
-      : 'Add your first habit, then tap a box each day you do it.';
+      : 'Add your first habit, then tap it each day you do it.';
     renderStreak();
     $('habitCards').innerHTML = state.habits.map(monthHTML).join('');
     $('newHabitBtn').classList.toggle('hidden', !$('habitForm').classList.contains('hidden'));
   }
 
   $('habitCards').addEventListener('click', (e) => {
-    const box = e.target.closest('[data-k]');
-    if (box && !box.disabled) {
-      const d = day(box.dataset.k);
-      const id = box.dataset.h;
-      if (d.habits[id]) delete d.habits[id]; else d.habits[id] = true;
-      save(); render();
-      if (d.habits[id] && navigator.vibrate) navigator.vibrate(12);
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.open) {
+      const id = b.dataset.open; openHabit = openHabit === id ? null : id; renderHabits();
+      const card = [...document.querySelectorAll('.hcard')].find((x) => x.dataset.id === id);
+      card.querySelector('.hc-more').focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
     }
+    const id = b.dataset.today || b.dataset.h, k = b.dataset.today ? todayKey() : b.dataset.k, d = day(k);
+    if (d.habits[id]) delete d.habits[id]; else d.habits[id] = true;
+    popHabit = d.habits[id] && k === todayKey() ? id : null; // only today's box moves
+    const at = b.dataset.today ? `[data-today="${id}"]` : `[data-h="${id}"][data-k="${k}"]`;
+    save(); render(); popHabit = null;
+    const again = $('habitCards').querySelector(at); if (again) again.focus({ preventScroll: true });
+    if (d.habits[id] && navigator.vibrate) navigator.vibrate(12);
   });
   swipeable($('habitCards'), (id) => {
     const i = state.habits.findIndex((x) => x.id === id);
@@ -406,7 +411,10 @@
   }
 
   // ---------- food ----------
-  let meal = (() => { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 21 ? 'Dinner' : 'Snack'; })();
+  const mealNow = () => { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 21 ? 'Dinner' : 'Snack'; };
+  let meal = mealNow(), mealFor = meal;
+  // the day moves on to the next meal: so does the button, unless you are in the middle of typing
+  function mealClock() { const m = mealNow(); if (m !== mealFor && !$('foodText').value.trim()) { mealFor = m; meal = m; } }
   function renderMealSeg() {
     document.querySelectorAll('#mealSeg button').forEach((b) => b.classList.toggle('on', b.dataset.meal === meal));
   }
@@ -426,7 +434,7 @@
     ingState = 1;
     const sc = document.createElement('script');
     sc.src = 'ingredients.js';
-    sc.onload = () => { ingState = 2; renderPreview(); };
+    sc.onload = () => { ingState = 2; const box = $('foodPreview'); if (box.contains(document.activeElement)) box.addEventListener('focusout', () => setTimeout(renderPreview, 250), { once: true }); else renderPreview(); }; // not under your fingers while you type an amount
     sc.onerror = () => { ingState = 0; };
     document.head.appendChild(sc);
   }
@@ -445,7 +453,7 @@
     slices: 'slice', pieces: 'piece', pcs: 'piece', nos: 'piece', no: 'piece', scoops: 'scoop', cans: 'can', bottles: 'bottle', packets: 'packet', packs: 'pack', servings: 'serving', handfuls: 'handful', pegs: 'peg', big: 'large', ladles: 'ladle', karandi: 'ladle' };
   const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, half: 0.5, quarter: 0.25, couple: 2, dozen: 12 };
   const STOP = new Set(['of', 'a', 'an', 'the', 'some', 'little', 'bit', 'my', 'had', 'ate', 'drank', 'i', 'for', 'in', 'on', 'homemade', 'home', 'made', 'fresh', 'extra', 'about', 'around', 'approx', 'also', 'then', 'just', 'nos', 'x', 'breakfast', 'lunch', 'dinner', 'snack', 'snacks', 'today', 'morning', 'evening', 'night']);
-  const PHRASES = [['shawarma plate', 'shawarmaplate'], ['chicken 65', 'chicken65'], ['gobi 65', 'gobi65'], ['paneer 65', 'paneer65'], ['milk shake', 'milkshake'], ['ice cream', 'icecream'], ['peanut butter', 'peanutbutter'], ['soft drink', 'softdrink'], ['lady finger', 'okra'], ['ladies finger', 'okra'],
+  const PHRASES = [['shawarma plate', 'shawarmaplate'], ['chicken 65', 'chicken65'], ['gobi 65', 'gobi65'], ['paneer 65', 'paneer65'], ['milk shake', 'milkshake'], ['ice cream', 'icecream'], ['peanut butter', 'peanutbutter'], ['water melon', 'watermelon'], ['ice tea', 'iced tea'], ['sugar cane', 'sugarcane'], ['7 up', 'sevenup'], ['7up', 'sevenup'], ['5 star', 'fivestar'], ['5star', 'fivestar'], ['soft drink', 'softdrink'], ['lady finger', 'okra'], ['ladies finger', 'okra'],
     ['french fries', 'frenchfries'], ['finger chips', 'frenchfries'], ['french fry', 'frenchfries'], ['cold drink', 'softdrink']];
   // words that mean the same food (Indian English and Hindi names included)
   const SYN = {
@@ -453,7 +461,7 @@
     brinjal: ['eggplant', 'baingan'], baingan: ['eggplant', 'brinjal'], eggplant: ['brinjal', 'baingan'], bhindi: ['okra'], okra: ['bhindi'], capsicum: ['pepper'],
     aloo: ['potato'], potato: ['aloo'], gobi: ['cauliflower', 'gobhi'], gobhi: ['cauliflower', 'gobi'], cauliflower: ['gobi', 'gobhi'], chawal: ['rice'], anda: ['egg'], egg: ['anda'],
     doodh: ['milk'], chai: ['tea'], tea: ['chai'], roti: ['chapati'], chapati: ['roti'], chapathi: ['chapati'], phulka: ['chapati'], prawn: ['shrimp'], shrimp: ['prawn'],
-    mutton: ['lamb', 'goat'], coke: ['cola'], cola: ['coke'], paratha: ['parantha', 'parotta'], parantha: ['paratha'], parotta: ['paratha'], dosai: ['dosa'], idly: ['idli'],
+    whisky: ['whiskey'], mutton: ['lamb', 'goat'], coke: ['cola'], cola: ['coke'], paratha: ['parantha', 'parotta'], parantha: ['paratha'], parotta: ['paratha'], dosai: ['dosa'], idly: ['idli'],
     vadai: ['vada'], sadam: ['sadham'], sadham: ['sadam'], pakoda: ['pakora'], pakora: ['pakoda'], kuruma: ['kurma'], porotta: ['parotta'], barotta: ['porotta'], pathiri: ['pathiri'], donut: ['doughnut'], doughnut: ['donut'], laddu: ['ladoo', 'laddoo'], ladoo: ['laddu', 'laddoo'], laddoo: ['laddu', 'ladoo'], puri: ['poori'], poori: ['puri'], wada: ['vada'], sambhar: ['sambar'], biriyani: ['biryani'], biryani: ['biriyani'], omelet: ['omelette', 'omlet'], omelette: ['omelet', 'omlet'], omlet: ['omelette'],
     fries: ['fry'], pulav: ['pulao'], pulao: ['pulav', 'pilaf'], kheer: ['payasam'], chickpea: ['chana', 'channa', 'chole'], chana: ['chickpea', 'channa', 'chole'], chole: ['chana', 'channa', 'chickpea', 'chhole'],
     veg: ['vegetable', 'vegetarian', 'meatless'], vegetable: ['veg'], rajma: ['rajmah', 'kidney bean'], rajmah: ['rajma'], golgappa: ['pani', 'puri'], maggi: ['noodle', 'ramen'], noodle: ['noodles'], softdrink: ['soda', 'cola'], soda: ['softdrink'], lassi: ['lassi'], ghee: ['ghee'], sabzi: ['sabji', 'curry'], sabji: ['sabzi'],
@@ -471,7 +479,8 @@
     'chocolate milkshake': 'Milk shake, home recipe, chocolate', 'chocolate shake': 'Milk shake, home recipe, chocolate', popcorn: 'Popcorn, NFS', 'french fries': 'Potato, french fries, NFS', fries: 'Potato, french fries, NFS', 'whey protein': 'Nutritional powder mix (EAS Whey Protein Powder)', 'hakka noodles': 'Veg hakka noodles',
     'garlic bread': 'Garlic bread, NFS', macaroni: 'Masala pasta (Indian style)', 'green curry': 'Thai green curry (chicken)', 'red curry': 'Thai red curry (chicken)', 'thai red curry': 'Thai red curry (chicken)', 'chicken soup': 'Soup, chicken', mayonnaise: 'Mayonnaise, regular', 'grilled chicken': 'Grilled chicken (whole leg, no skin)', 'ग्रिल्ड चिकन': 'Grilled chicken (whole leg, no skin)',
     'मैगी': 'Maggi (cooked)', 'शावरमा': 'Chicken shawarma roll', 'soybean curd': 'Soybean curd', chocolate: 'Chocolate candy', chips: 'Potato chips, NFS', cake: 'Cake or cupcake, NFS', toast: 'Bread, white, toasted', sandwich: 'Sandwich, NFS', halwa: 'Rava kesari', salad: 'Tossed salad', papad: 'Pappadam (fried)', 'ghee roast': 'Ghee roast dosa', sev: 'Omapodi', mutton: 'Goat', 'नान': 'Naan (plain)', 'रोटी': 'Roti (phulka, no ghee)', 'खीर': 'Kheer (rice kheer)', 'बाटी': 'Baati with ghee', 'चूरमा': 'Churma ladoo', 'काठी रोल': 'Kathi roll (chicken)', 'ಹುಳಿ': 'Udupi sambar (huli)', 'roti with ghee': 'Roti with ghee', curd: 'Curd (dahi, whole milk)', dahi: 'Curd (dahi, whole milk)', 'black tea': 'Tea, hot, leaf, black' };
-  const PLAIN = new Set(['garlic', 'tofu', 'corn', 'cauliflower', 'mushroom', 'tomato', 'potato', 'aloo', 'onion', 'mint', 'coriander', 'coconut', 'pav', 'bread', 'paneer', 'egg', 'chicken', 'mutton', 'rice', 'milk', 'banana', 'fish', 'prawn', 'beef', 'pork', 'duck', 'cabbage', 'carrot', 'beetroot', 'bean', 'mango', 'lemon', 'lime', 'jackfruit', 'pineapple', 'okra', 'cucumber', 'papaya', 'ginger', 'spinach', 'pumpkin', 'ghee', 'jaggery', 'shrimp', 'squid', 'plantain', 'tapioca', 'cassava', 'kerala', 'tea', 'coffee', 'peanut', 'sago', 'cookie', 'greens', 'brinjal', 'sesame', 'liver', 'crab', 'drumstick', 'prune', 'apricot', 'yam', 'jowar', 'bajra', 'ragi']);
+  const PLAIN = new Set(['garlic', 'tofu', 'corn', 'cauliflower', 'mushroom', 'tomato', 'potato', 'aloo', 'onion', 'mint', 'coriander', 'coconut', 'pav', 'bread', 'paneer', 'egg', 'chicken', 'mutton', 'rice', 'milk', 'banana', 'fish', 'prawn', 'beef', 'pork', 'duck', 'cabbage', 'carrot', 'beetroot', 'bean', 'mango', 'lemon', 'lime', 'jackfruit', 'pineapple', 'okra', 'cucumber', 'papaya', 'ginger', 'spinach', 'pumpkin', 'ghee', 'jaggery', 'shrimp', 'squid', 'plantain', 'tapioca', 'cassava', 'kerala', 'tea', 'coffee', 'peanut', 'sago', 'cookie', 'greens', 'brinjal', 'sesame', 'liver', 'crab', 'drumstick', 'prune', 'apricot', 'yam', 'jowar', 'bajra', 'ragi', 'water', 'sugar', 'salt', 'flour', 'cream', 'butter', 'honey', 'pepper', 'leave', 'seed', 'powder', 'oil', 'nut', 'spice', 'green', 'leaf',
+    ...'mayo cheesecake meat raw dry black brown mixed yellow pudding fruit dip gravy instant street cold hard wheat lentil mash mashed veggie batter gram puffed ball empty eggplant tuna shark vermicelli fenugreek dumpling groundnut chickpea stuffed roasted powder country broken tender sponge paper mini bath more royal thick soaked savoury creamy charcoal bbq bucket style stick dragon heaven drum minute double fermented string nice layer layered pulp poppy north south east side pearl spot bitter snake horse ground hotel bakery scramble scrambled spiced porridge ripe flattened sprouted military combo plain long stir hopper lamb rose sweet spicy hot dried red white breakfast asia mexican arabic arabian kfc'.split(' ')]);
   const ODD = new Set(['reduced', 'light', 'lite', 'diet', 'lowfat', 'nonfat', 'low', 'free', 'canned', 'frozen', 'dry', 'dried', 'mix', 'powder', 'uncooked', 'decaffeinated', 'sweetened', 'unsweetened', 'dehydrated', 'concentrate', 'restaurant', 'fast', 'babyfood', 'imitation', 'substitute', 'unprepared']);
   const sing = (w) => (w.length > 3 && /oes$/.test(w) ? w.slice(0, -2) : w.length > 4 && /ies$/.test(w) && !/(cookie|smoothie|brownie|calorie|movie)s$/.test(w) ? w.slice(0, -3) + 'y' : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
   // ml for liquid and semi-liquid foods: grams per ml (thin rasam is close to water, thick masala is lighter per spoon)
@@ -557,10 +566,11 @@
       if (x.userAmt) return;
       const typed = tokens(x.q.name).filter((w) => !STOP.has(w));
       if (!typed.length) return;
+      if (x.food && sidesOf(x.food) && [...x.food.head].every((w) => typed.includes(w))) return; // "vada, dosa": a main of its own, not the dosa chutney
       for (let k = j - 1; k >= 0; k--) {
         const m = preview[k]; const list = m.food && sidesOf(m.food);
         if (!list) continue;
-        const hit = list.find(([n]) => { const r = byName(n); return r && typed.every((w) => [w, ...(SYN[w] || [])].some((a) => r.ts.has(a))); });
+        const hit = list.find(([n]) => { const r = byName(n); return r && typed.every((w) => [w, ...(SYN[w] || [])].some((a) => r.ts.has(a))) && typed.some((w) => [w, ...(SYN[w] || [])].some((a) => r.head.has(a) || (r.alias && r.alias.has(a)))); });
         if (!hit) continue;
         const r = byName(hit[0]);
         const changed = x.food !== r;
@@ -614,7 +624,7 @@
       if (old) k /= readQty(key).qty || 1;
       rows.push({ nog: f.nog || old || !f.g, n: f.name, k, p: f.g ? (f.prot || 0) * 100 / f.g : f.prot || 0, u: portions, s: f.src || 'M', mine: true });
     });
-    (window.FOODDB || []).forEach(([n, k, p, u, s, a]) => rows.push({ n, k, p, a, u: u ? u.split(';').map((x) => { const i = x.lastIndexOf('|'); return [x.slice(0, i), Number(x.slice(i + 1))]; }) : [], s }));
+    (window.FOODDB || []).forEach(([n, k, p, u, s, a, bi]) => rows.push({ n, k, p, a, bi, u: u ? u.split(';').map((x) => { const i = x.lastIndexOf('|'); return [x.slice(0, i), Number(x.slice(i + 1))]; }) : [], s }));
     rows.forEach((r) => {
       // no portion in the source: still let you count them, with the assumed weight shown
       if (!r.u.length) { r.bare = true; r.u = [/parle-?\s?g\b/i.test(r.n) ? ['1 biscuit, about', 5] : /biscuit|cookie/i.test(r.n) ? ['1 biscuit, about', 8] : ['1 portion', 100]]; }
@@ -644,6 +654,8 @@
     const full = hit >= q.length - 0.11;
     let s = hit / q.length;
     if (!full) s *= 0.5;
+    // an everyday word that is only part of a dish's other names ("water dosa") is not that dish
+    else if (q.length === 1 && r.s === 'R' && PLAIN.has(q[0]) && !r.t.includes(q[0]) && !r.usual) s *= 0.5;
     let extra = 0;
     r.ts.forEach((t) => { if (!used.has(t) && !(r.alias && r.alias.has(t))) extra += SOFT.has(t) ? 0.3 : ODD.has(t) ? 2.5 : 1; });
     s -= 0.035 * extra;
@@ -674,7 +686,7 @@
   // Reads "2", "200g", "half plate", "1 cup" etc. and returns what is left as the food name.
   function readQty(text) {
     // "chicken 65" is a name, not 65 chickens
-    const words = text.toLowerCase().replace(/\b(chicken|gobi|paneer)\s+65\b/g, (_, a) => a + '65').replace(/(\d)\s*(g|gm|gms|grams?|kg|ml|l|ltr|litres?|liters?)\b/g, '$1 $2').replace(/(\d)([a-z])/g, '$1 $2').split(/\s+/).filter(Boolean);
+    const words = text.toLowerCase().replace(/\b(chicken|gobi|paneer)\s+65\b/g, (_, a) => a + '65').replace(/\b7\s*-?\s*up\b/g, 'sevenup').replace(/\b5\s*-?\s*stars?\b/g, 'fivestar').replace(/(^|\s)\.(\d)/g, '$10.$2').replace(/(\d)\s*(g|gm|gms|grams?|kg|ml|l|ltr|litres?|liters?)\b/g, '$1 $2').replace(/(\d)([a-z])/g, '$1 $2').split(/\s+/).filter(Boolean);
     let qty = null, unit = null; const rest = [];
     words.forEach((w, i) => {
       const afterNum = i > 0 && (/^[\d./]+$/.test(words[i - 1]) || words[i - 1] in NUM_WORDS);
@@ -696,6 +708,7 @@
     if (unit && /^(ml|l|ltr|litre|liter)$/.test(unit) && dens(r)) return { pi: -3, count: n * MASS[unit], grams: n * MASS[unit] * dens(r) };
     if (unit && unit in MASS) return { pi: -1, count: n * MASS[unit], grams: n * MASS[unit] };
     const u = r.u;
+    if (qty == null && !unit && !sizeWord && r.bi != null) return { pi: r.bi, count: 1, grams: u[r.bi][1] };
     const find = (words) => u.findIndex(([l]) => words.some((w) => new RegExp('\\b' + w).test(l.toLowerCase())));
     if (sizeWord) { const i = find([sizeWord]); if (i >= 0) return { pi: i, count: n, grams: n * u[i][1] }; }
     if (!unit && words && words.length) {
@@ -804,8 +817,14 @@
     return `${fmt(item.grams)} g`;
   }
 
+  // "1,5", "2½" and "one and a half" are amounts, not two foods
+  const FRAC = { '½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅛': '1/8' };
+  const amounts = (t) => t.replace(/(\d),(\d{3})(?!\d)/g, '$1$2').replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2').replace(/\s*([½¼¾⅓⅔⅛])\s*/g, (_, f) => ` ${FRAC[f]} `)
+    .replace(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:and|n|&) (?:a |an |one )?(half|quarter)\b/gi, (_, a, f) => `${a} ${/half/i.test(f) ? '1/2' : '1/4'}`)
+    .replace(/\b(?:a|one) (cup|katori|bowl|plate|glass|mug|slice|spoon|piece) and (?:a )?half\b/gi, '1 1/2 $1').replace(/\bthree[ -]quarters?\b/gi, '3/4');
+  const MILKY = /(^|[,;+&\n]|\band\b)(\s*(?:(?:\d[\d./ ]*|a|one|two|three|half)\s+)?(?:(?:small |big |large )?(?:cups?|glass(?:es)?|mugs?)\s+(?:of\s+)?)?(?:milk |masala |filter |hot |ginger )?(?:tea|chai|chaya|coffee|kaapi))\s+(?:with|and)\s+(?:milk(?: and |, ?)?)?(?:sugar)?(?=\s*(?:$|[,;+&\n]|\band\b))/gi; // these already count their milk and sugar
   function splitParts(text) {
-    return text.replace(/\s*(?:,|\bwith\b|\band\b)\s*(?=(?:less|low|more|extra)\s+(?:oil|ghee|butter|sugar)\s*(?:$|,|;|\n|\+|&|\band\b|\bwith\b))/gi, ' ').replace(/^\s*(breakfast|lunch|dinner|snacks?)\s*[:\-–]?\s*/i, '')
+    return amounts(text).replace(MILKY, '$1$2').replace(/\s*(?:,|\bwith\b|\band\b)\s*(?=(?:less|low|more|extra)\s+(?:oil|ghee|butter|sugar)\s*(?:$|,|;|\n|\+|&|\band\b|\bwith\b))/gi, ' ').replace(/^\s*(breakfast|lunch|dinner|snacks?)\s*[:\-–]?\s*/i, '')
       .replace(/\b(dal|daal) (chawal|rice)\b|दाल चावल/gi, 'rice, dal').replace(/\bbread butter\b/gi, 'bread, butter')
       .replace(/(bajra |jowar |ragi |makki ki )?\b(roti|chapati|chapathi|phulka)s? with ghee\b/gi, (m, g) => !g ? 'ghee roti' : /bajra/i.test(g) ? 'ghee bajra rotla' : m).replace(/\bsweet ?corn\b(?!\s+(soup|chicken|veg))/gi, 'corn').replace(/\btofu\b(?!\s+(curry|and))/gi, 'soybean curd').replace(/\bbajra rotis?\b/gi, 'sajja rotte')
       .replace(/\b(shawarma plate|plate shawarma)\b/gi, 'shawarmaplate').replace(/\bmac(aroni)? (and|n|&) cheese\b/gi, 'mac cheese').replace(/\bhot (and|n|&) sour\b/gi, 'hot sour').replace(/\boats with milk\b/gi, 'milk oats')
@@ -953,7 +972,7 @@
 
   // ---------- Open Food Facts: packaged foods, looked up only when you tap the button ----------
   async function onlineSearch(x) {
-    const name = x.q.name || x.text;
+    const name = (x.q.name || x.text).replace('sevenup', '7up').replace('fivestar', '5 star');
     x.onlineMsg = 'Searching Open Food Facts…'; renderPreview();
     try {
       const code = name.replace(/\s/g, '');
@@ -962,8 +981,8 @@
         ? `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${fields}`
         : `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(name)}&json=1&page_size=12&fields=${fields}`;
       const res = await fetch(url);
-      if (!res.ok) throw new Error(res.status);
-      const d = await res.json();
+      if (!res.ok && res.status !== 404) throw new Error(res.status);
+      const d = res.ok ? await res.json() : {}; // 404: they don't know this barcode
       const prods = d.product ? [d.product] : d.products || [];
       x.online = prods.map(offToFood).filter(Boolean);
       x.onlineMsg = x.online.length ? `Found ${x.online.length} packet food${x.online.length === 1 ? '' : 's'}. Tap the right one.` : 'Nothing found online. Type the calories from the packet.';
@@ -992,11 +1011,13 @@
 
   $('foodForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    clearTimeout(pvTimer);
+    clearTimeout(pvTimer); newDay();
     if (!preview.length || splitParts($('foodText').value).join('|') !== preview.map((x) => x.text).join('|')) refreshPreview();
     if (!preview.length) { toast('Type what you ate first'); return; }
     const missing = preview.filter((x) => x.kcal == null);
     if (missing.length) { toast(`Add calories for "${missing[0].text}"`); return; }
+    const none = preview.find((x) => x.food && !(x.count > 0) && !x.edited);
+    if (none) { toast(`Type how much ${shortName(none.food.n).toLowerCase()} you had`); const box = $('foodPreview').querySelector(`[data-count="${preview.indexOf(none)}"]`); if (box) box.focus(); return; }
     const ask1 = preview.find((x) => x.ambiguous && x.food && !x.edited);
     if (ask1) { toast(`Pick which "${ask1.q.name}" you had`); return; }
     preview.forEach((x) => {
@@ -1021,7 +1042,7 @@
   });
 
   function renderFood() {
-    renderMealSeg();
+    mealClock(); renderMealSeg();
     const d = peek(current);
     const meals = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
     $('mealList').innerHTML = meals.map((m) => {
@@ -1233,6 +1254,14 @@
       pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; dy = 0; drag = false;
       window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
     });
+    // on a touch screen the browser takes a downward drag for scrolling; at the top of the panel it is a pull instead
+    let ty = 0, tx = 0, pull = null;
+    sheetBox.addEventListener('touchstart', (e) => { const t = e.touches[0]; ty = t.clientY; tx = t.clientX; pull = e.touches.length > 1 || sheetBox.scrollTop > 0 || e.target.closest('input,select,textarea') ? false : null; }, { passive: true });
+    sheetBox.addEventListener('touchmove', (e) => {
+      const t = e.touches[0], y = t.clientY - ty, x = t.clientX - tx;
+      if (pull == null && (x || y)) pull = y > 0 && y > Math.abs(x);
+      if (pull && e.cancelable) e.preventDefault();
+    }, { passive: false });
     sheetBox.addEventListener('click', (e) => { if (block) { block = false; e.stopPropagation(); e.preventDefault(); } }, true);
   }
   pullDown(sheetBox, closeSheet);
@@ -1393,7 +1422,8 @@
   const doneCount = (k) => planOn(k).x.filter((e) => ticks(k)[e.id]).length;
   const hasPlan = (w) => { const d = daysOf(w); return !!d && Object.values(d).some((x) => x.x.length); };
   const onlyWeek = (w) => !!(state.workout && state.workout.weeks[w]);
-  function restDay(h, k) { return !!state.workout && state.workout.habit === h.id && hasPlan(monday(k)) && !planOn(k).x.length; }
+  function restDay(h, k) { const s = state.workout; return !!s && s.habit === h.id && ((!!s.rested && !!s.rested[k]) || (hasPlan(monday(k)) && !planOn(k).x.length)); }
+  const restsSince = (w) => { const out = []; for (let k = w, t = todayKey(); k < t; k = addDays(k, 1)) if (hasPlan(monday(k)) && !planOn(k).x.length) out.push(k); return out; };
   const copy = (x) => JSON.parse(JSON.stringify(x));
   // the days to change: this week's own plan, or the every-week plan from this week on
   function daysToEdit(w) {
@@ -1433,7 +1463,9 @@
   }
   function changePlan(msg, fn) {
     const was = JSON.stringify(state.workout), k = wday, mark = peek(k).habits[(state.workout || {}).habit], hs = copy(state.habits);
+    const rests = restsSince(monday(k));
     fn(); if (k <= todayKey()) syncHabit(k);
+    rests.filter((x) => planOn(x).x.length || !hasPlan(monday(x))).forEach((x) => { const s = W(); (s.rested || (s.rested = {}))[x] = 1; }); // a rest day that has passed doesn't become a missed one
     save(); render();
     toast(msg, () => {
       state.workout = JSON.parse(was); if (state.habits.length > hs.length) state.habits = hs;
@@ -1516,6 +1548,7 @@
   }
 
   // panels: profile, the whole-week plan and one exercise
+  const PANELS = [];
   function panel(id, onClose) {
     const el = $(id), box = $(id + 'Box'); let at = 0, busy = false;
     const api = {
@@ -1533,7 +1566,7 @@
     el.addEventListener('pointerdown', (e) => { down = e.target === el; });
     el.addEventListener('click', (e) => { if (e.target === el && down && Date.now() - at > 350) api.close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && api.isOpen && $('modal').classList.contains('hidden')) { e.preventDefault(); api.close(); } });
-    pullDown(box, api.close);
+    pullDown(box, api.close); PANELS.push(api);
     return api;
   }
   const me = panel('me');
@@ -2141,10 +2174,51 @@
 
   // roll over to the new day if the app stays open past midnight
   let lastToday = todayKey();
-  setInterval(() => {
-    const t = todayKey();
-    if (t !== lastToday) { if (current === lastToday) current = t; if (wday === lastToday) wday = t; if (month === monthOf(lastToday)) month = monthOf(t); lastToday = t; render(); }
-  }, 60000);
+  function newDay() {
+    const t = todayKey(); if (t === lastToday) return;
+    if (current === lastToday) current = t; if (wday === lastToday) wday = t; if (month === monthOf(lastToday)) month = monthOf(t);
+    lastToday = t; render();
+  }
+  // the app open twice (a browser tab and the home screen): take over what the other copy saved, so neither wipes the other's ticks
+  function catchUp() {
+    let now; try { now = localStorage.getItem(KEY); } catch { return; }
+    if (now === saved) return;
+    try { state = Object.assign(blank(), JSON.parse(now) || {}); } catch { return; }
+    saved = now; foodIndex = null;
+    if (undoAll) { undoAll = null; $('toast').classList.remove('show', 'has-undo'); } // an old Undo would bring back the older data
+    if (ed) { if (edFood()) refreshSheet(); else closeSheet(); }
+    if (me.isOpen) fillProfile();
+    render();
+  }
+  const awake = () => { if (document.hidden) return; catchUp(); newDay(); if (view === 'food' && mealNow() !== mealFor) { mealClock(); renderMealSeg(); } };
+  setInterval(awake, 60000);
+  document.addEventListener('visibilitychange', awake);
+  ['focus', 'pageshow'].forEach((e) => window.addEventListener(e, awake));
+  document.addEventListener('pointerdown', awake, true); // a tap right after waking the phone already counts for the new day
+  window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) catchUp(); });
+
+  // the phone's Back button closes what is open on top, instead of leaving the app: one extra step in the history while something is open
+  const isShown = (id) => !$(id).classList.contains('hidden');
+  const onTop = () => isShown('modal') || isShown('cheer') || !!document.querySelector('.sheet.open');
+  let step = !!(history.state && history.state.streakOpen), leaving = false;
+  function backStep() {
+    if (leaving) return;
+    try {
+      if (onTop() && !step) { history.pushState({ streakOpen: 1 }, ''); step = true; }
+      else if (!onTop() && step) { step = false; leaving = true; history.back(); }
+    } catch { /* not allowed in some previews */ }
+  }
+  window.addEventListener('popstate', () => {
+    if (leaving) { leaving = false; backStep(); return; }
+    step = false;
+    if (isShown('modal')) $('modalNo').click();
+    else if (isShown('cheer')) cheerEnd();
+    else if (ed) closeSheet();
+    else { const p = PANELS.find((x) => x.isOpen); if (p) p.close(); }
+    setTimeout(backStep, 0);
+  });
+  const watchOpen = new MutationObserver(() => setTimeout(backStep, 0));
+  [...document.querySelectorAll('.sheet'), $('modal'), $('cheer')].forEach((el) => watchOpen.observe(el, { attributes: true, attributeFilter: ['class'] }));
   window.addEventListener('resize', () => { if (wt.isOpen) drawWeight(); });
 
   ensureHabit(); fixOldPlans(); save();

@@ -1,6 +1,6 @@
 // Offline support: cache the app shell, serve it when there's no network.
-const CACHE = 'streak-v31';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'fooddb.js', 'exercises.js', 'plan.js', 'formulas.js', 'ingredients.js', 'manifest.json', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'streak-v33';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'fooddb.js', 'basics.js', 'exercises.js', 'plan.js', 'formulas.js', 'ingredients.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'manifest.json', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('streak-') && k !== CACHE).map((k) => caches.delete(k))))
