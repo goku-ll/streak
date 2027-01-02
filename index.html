@@ -15,7 +15,7 @@
         const look = pick === 'system' ? (dark.matches ? 'dark' : 'light') : pick;
         root.dataset.look = look;
         document.querySelector('meta[name=color-scheme]').content = look;
-        document.querySelector('meta[name=theme-color]').content = look === 'dark' ? '#09090b' : '#ffffff';
+        document.querySelector('meta[name=theme-color]').content = look === 'dark' ? '#060d1f' : '#ffffff';
         dispatchEvent(new Event('themechange'));
       };
       window.theme = {
