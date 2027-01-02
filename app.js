@@ -422,10 +422,9 @@
     $('calEaten').textContent = eaten.toLocaleString();
     const pGoal = (calc(state.profile) || {}).protein || 0;
     $('protEaten').textContent = Math.round(prot) + (pGoal ? ` / ${pGoal} g` : ' g');
-    const C = 2 * Math.PI * 52;
     const pct = goal ? Math.min(1, eaten / goal) : 0;
-    $('calRingFg').style.strokeDasharray = C;
-    $('calRingFg').style.strokeDashoffset = C * (1 - Math.max(0, pct));
+    $('calRing').parentNode.style.setProperty('--p', Math.max(0, pct) * 100); // how far round the curved line goes
+    $('calRing').parentNode.classList.toggle('empty-day', pct <= 0);
     $('calRing').classList.toggle('over', goal > 0 && left < 0);
     if (!goal) {
       $('calLeft').textContent = eaten.toLocaleString();
