@@ -3,52 +3,53 @@
    Each habit brings its own colour (COLORS in app.js). */
 :root {
   --bg: #ffffff;          /* page and panels */
-  --card: #f4f4f5;        /* blocks on the page */
-  --box: #e4e4e7;         /* empty habit box, ring track */
-  --line: #e4e4e7;        /* borders */
-  --text: #18181b;
-  --muted: #5f5f68;       /* quieter text */
-  --accent: #16a34a;      /* green: ring, ticks, chart line */
-  --accent-text: #15803d; /* green words */
-  --accent-soft: #dcfce7; /* pale green background */
-  --on-accent: #ffffff;   /* on top of green */
-  --btn: #18181b;         /* main buttons, chosen options */
+  --card: #f0f4fb;        /* blocks on the page */
+  --box: #dfe6f3;         /* empty habit box, ring track */
+  --line: #d9e1ef;        /* borders */
+  --text: #0b1a38;
+  --muted: #52607c;       /* quieter text */
+  --accent: #2c6be7;      /* main blue: ring, ticks, chart line */
+  --accent-text: #1957d2; /* blue words */
+  --accent-soft: #e6effe; /* pale blue background */
+  --on-accent: #ffffff;   /* on top of the main blue */
+  --btn: #0f2350;         /* main buttons, chosen options */
   --btn-text: #ffffff;
-  --warn: #dc2626;        /* red */
-  --under: #3b82f6;       /* blue: a day under the calorie goal */
+  --warn: #d0242f;        /* red: over the calorie goal, delete */
+  --on-goal: #17b877;     /* green: a day on the calorie goal */
+  --under: #3f8cf5;       /* blue: a day under it */
   --on-warn: #ffffff;
-  --on-habit: #0c0c0f;    /* the date inside a filled habit box */
-  --caution: #a03d07;     /* amber notes */
-  --src-online: #1d4ed8;  /* where a food's number comes from */
-  --src-india: #b43a0a;
-  --src-mine: #6d28d9;
+  --on-habit: #06122b;    /* the date inside a filled habit box */
+  --caution: #96450a;     /* amber notes */
+  --src-online: #1d55c4;  /* where a food's number comes from */
+  --src-india: #a8420f;
+  --src-mine: #6a3fc4;
   --shade: rgba(0, 0, 0, .45); /* behind an open panel */
   --drop: rgba(0, 0, 0, .16);  /* shadow under the small calendar */
   /* monthly overview: each month runs through three shades, from top left to bottom right */
-  --m1a: #0d8386; --m1b: #087e92; --m1c: #05668b; /* Jan */
-  --m2a: #08809d; --m2b: #0178b1; --m2c: #215bad; /* Feb */
-  --m3a: #2878b8; --m3b: #466bc4; --m3c: #554eab; /* Mar */
-  --m4a: #5d6bbb; --m4b: #745cbc; --m4c: #764199; /* Apr */
-  --m5a: #7f60b1; --m5b: #9250a6; --m5c: #8d367c; /* May */
-  --m6a: #96579c; --m6b: #a64887; --m6c: #9a315a; /* Jun */
-  --m7a: #a65181; --m7b: #b24465; --m7c: #9f3235; /* Jul */
-  --m8a: #af5062; --m8b: #b5473d; --m8c: #973f05; /* Aug */
-  --m9a: #b05345; --m9b: #b15008; --m9c: #854f00; /* Sep */
-  --m10a: #57822c; --m10b: #10863f; --m10c: #096e53; /* Oct */
-  --m11a: #248850; --m11b: #098369; --m11c: #076c68; /* Nov */
-  --m12a: #0e8671; --m12b: #078180; --m12c: #096978; /* Dec */
+  --m1a: #0a818b; --m1b: #016baa; --m1c: #4d3fc6; /* Jan */
+  --m2a: #10808f; --m2b: #0168b4; --m2c: #573bc3; /* Feb */
+  --m3a: #067f94; --m3b: #0064c3; --m3c: #5f37c0; /* Mar */
+  --m4a: #017e9a; --m4b: #0a5cd6; --m4c: #6833bc; /* Apr */
+  --m5a: #017d9f; --m5b: #2b58d6; --m5c: #6f2fb7; /* May */
+  --m6a: #077ca4; --m6b: #3d54d6; --m6c: #762bb2; /* Jun */
+  --m7a: #077ca4; --m7b: #3d54d6; --m7c: #762bb2; /* Jul */
+  --m8a: #017d9f; --m8b: #2b58d6; --m8c: #6f2fb7; /* Aug */
+  --m9a: #017e9a; --m9b: #0a5cd6; --m9c: #6833bc; /* Sep */
+  --m10a: #067f94; --m10b: #0064c3; --m10c: #5f37c0; /* Oct */
+  --m11a: #10808f; --m11b: #0168b4; --m11c: #573bc3; /* Nov */
+  --m12a: #0a818b; --m12b: #016baa; --m12c: #4d3fc6; /* Dec */
   --on-month: #ffffff;    /* the date on a coloured day */
-  --glow: .32;            /* strength of the glow; a perfect month glows about twice as much */
+  --glow: .42;            /* strength of the glow; a perfect month glows about twice as much */
   --radius: 18px;
   --tabs-h: 64px;
   color-scheme: light;
 }
 :root[data-look=dark] {
-  --bg: #09090b; --card: #18181b; --box: #303036; --line: #303036; --text: #fafafa; --muted: #a1a1aa;
-  --accent: #22c55e; --accent-text: #4ade80; --accent-soft: #11371f; --on-accent: #09090b;
-  --btn: #fafafa; --btn-text: #09090b; --warn: #f87171; --under: #60a5fa; --on-warn: #09090b;
-  --caution: #fbbf24; --src-online: #7aa5fb; --src-india: #fb923c; --src-mine: #b79bfb;
-  --glow: .45; --shade: rgba(0, 0, 0, .65); --drop: rgba(0, 0, 0, .7);
+  --bg: #060d1f; --card: #0f1a34; --box: #22304f; --line: #22304f; --text: #f3f7ff; --muted: #9aa9c8;
+  --accent: #55a0fd; --accent-text: #7dbdfe; --accent-soft: #15294f; --on-accent: #060d1f;
+  --btn: #f3f7ff; --btn-text: #060d1f; --warn: #fb7171; --on-goal: #2fd694; --under: #55a0fd; --on-warn: #09090b;
+  --caution: #fbc94a; --src-online: #82b4ff; --src-india: #ffa668; --src-mine: #bda4ff;
+  --glow: .6; --shade: rgba(0, 0, 0, .65); --drop: rgba(0, 0, 0, .7);
   color-scheme: dark;
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -512,7 +513,7 @@ main { min-height: calc(100vh - 64px - var(--tabs-h) - 40px); }
 #foGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; text-align: center; }
 #foGrid > span { font-size: .72rem; font-weight: 600; color: var(--muted); }
 #foGrid button { --f: var(--muted); position: relative; overflow: hidden; height: 50px; padding: 0; border: 0; border-radius: 11px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
-#foGrid .on, .fo-key .on { --f: var(--accent); } #foGrid .lo, .fo-key .lo { --f: var(--under); } #foGrid .hi, .fo-key .hi { --f: var(--warn); }
+#foGrid .on, .fo-key .on { --f: var(--on-goal); } #foGrid .lo, .fo-key .lo { --f: var(--under); } #foGrid .hi, .fo-key .hi { --f: var(--warn); }
 #foGrid u { position: absolute; left: 0; right: 0; bottom: 0; background: var(--f); opacity: .36; transition: height .3s; }
 #foGrid b, #foGrid small { position: relative; display: block; font-variant-numeric: tabular-nums; } #foGrid b { font-size: .84rem; font-weight: 600; line-height: 1.35; } #foGrid small { font-size: .68rem; line-height: 1.2; letter-spacing: -.02em; }
 #foGrid .today b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }

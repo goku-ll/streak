@@ -275,7 +275,10 @@
   const goalCals = () => (calc(state.profile) || {}).goal || 0;
 
   // ---------- habits: one month calendar per habit ----------
-  const COLORS = ['#22c55e', '#3b82f6', '#a855f7', '#f97316', '#ec4899', '#eab308', '#14b8a6', '#ef4444'];
+  const COLORS = ['#34dbb9', '#4ba3f7', '#9982f8', '#4ddae9', '#6180fe', '#7eeca8', '#37c2ef', '#c48bee'];
+  // habits made before the Tide colours (Jan 2027) have one of these saved; each is shown as the new colour in the same place
+  const OLD_COLORS = ['#22c55e', '#3b82f6', '#a855f7', '#f97316', '#ec4899', '#eab308', '#14b8a6', '#ef4444'];
+  const tint = (c) => COLORS[OLD_COLORS.indexOf(c)] || c || COLORS[0];
   const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S']; // weeks start on Monday
   const isDone = (h, k) => !!peek(k).habits[h.id];
 
@@ -312,7 +315,7 @@
     }
     const tick = isDone(h, t), name = esc(h.name), ofMonth = ovName(at, { month: 'long', ...(at.slice(0, 4) === t.slice(0, 4) ? {} : { year: 'numeric' }) });
     const stats = big ? `<div class="hc-stats"><span><b>${done}</b>/${upto} days</span><span><b>${upto ? Math.round((done / upto) * 100) : 0}%</b></span><span>In a row <b>${streak(h)}</b></span><span>Best <b>${best(h)}</b></span></div>` : '';
-    return swipeWrap('div', `<article class="hcard swipe${big ? ' big' : ''}${tick ? ' done' : ''}" data-id="${h.id}" style="--c:${esc(h.color || COLORS[0])}">
+    return swipeWrap('div', `<article class="hcard swipe${big ? ' big' : ''}${tick ? ' done' : ''}" data-id="${h.id}" style="--c:${esc(tint(h.color))}">
       ${big ? '' : `<button type="button" class="hit" data-today="${h.id}" aria-pressed="${tick}" aria-label="${name}, today"></button>`}
       <header class="hc-head"><i aria-hidden="true">${TICKED}</i><h3>${name}</h3></header>${big ? `<div class="hc-month"><b>${ofMonth}</b><button type="button" class="icon-btn" data-by="-1" aria-label="Previous month">‹</button><button type="button" class="icon-btn" data-by="1" aria-label="Next month"${at >= monthOf(t) ? ' disabled' : ''}>›</button></div>` : ''}${stats}
       <div class="mgrid"${big ? '' : ' aria-hidden="true"'}>${cells}</div>${big ? `<div class="hc-do"><button type="button" class="btn" data-edit="${h.id}">Edit name or colour</button><p>Swipe this card right to delete the habit.</p></div>` : ''}
@@ -1597,7 +1600,7 @@
   let eh = null; // { id, color }
   const ehPanel = panel('eh', () => {
     const h = eh && state.habits.find((x) => x.id === eh.id), name = $('ehName').value.trim(), color = eh && eh.color; eh = null;
-    if (!h || ((!name || name === h.name) && color === h.color)) return true;
+    if (!h || ((!name || name === h.name) && color === tint(h.color))) return true;
     const old = { name: h.name, color: h.color }, put = (v) => { const x = state.habits.find((y) => y.id === h.id); if (x) Object.assign(x, v); save(); render(); };
     put({ name: name || h.name, color });
     toast('Saved', () => put(old), true);
@@ -1606,7 +1609,7 @@
   function openEdit(id) {
     const h = state.habits.find((x) => x.id === id); if (!h) return;
     tipDone();
-    eh = { id, color: h.color }; $('ehName').value = h.name; $('ehColors').innerHTML = swatches(h.color);
+    eh = { id, color: tint(h.color) }; $('ehName').value = h.name; $('ehColors').innerHTML = swatches(eh.color);
     ehPanel.open();
   }
   $('ehColors').addEventListener('click', (e) => { const b = e.target.closest('[data-color]'); if (b && eh) { eh.color = b.dataset.color; $('ehColors').innerHTML = swatches(eh.color); } });
