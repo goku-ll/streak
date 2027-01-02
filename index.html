@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#f3f6fc">
   <script>
     // Light, Dark or System, set before anything is drawn so the wrong theme never flashes. Colours are in style.css.
     (() => {
@@ -15,7 +15,7 @@
         const look = pick === 'system' ? (dark.matches ? 'dark' : 'light') : pick;
         root.dataset.look = look;
         document.querySelector('meta[name=color-scheme]').content = look;
-        document.querySelector('meta[name=theme-color]').content = look === 'dark' ? '#060d1f' : '#ffffff';
+        document.querySelector('meta[name=theme-color]').content = look === 'dark' ? '#060d1f' : '#f3f6fc';
         dispatchEvent(new Event('themechange'));
       };
       window.theme = {
@@ -83,15 +83,12 @@
       <div id="oldDay" class="old-day hidden"><b id="dayText"></b><button class="btn" id="dayBack" type="button">Back to today</button></div>
       <div class="card ring-card">
         <div class="ring" id="calRing">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="60" r="52" class="ring-bg"/>
-            <circle cx="60" cy="60" r="52" class="ring-fg" id="calRingFg"/>
-          </svg>
           <div class="ring-text">
             <div id="calLeft" class="big">0</div>
             <div class="muted small" id="calLeftLabel">kcal left</div>
           </div>
         </div>
+        <svg class="arc" viewBox="0 0 200 108" aria-hidden="true"><path d="M8 100a92 92 0 0 1 184 0" pathLength="100"/><path class="fg" d="M8 100a92 92 0 0 1 184 0" pathLength="100"/></svg>
         <div class="ring-stats">
           <div><span class="muted small">Goal</span><b id="calGoal">–</b></div>
           <div><span class="muted small">Eaten</span><b id="calEaten">0</b></div>

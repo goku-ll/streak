@@ -2,16 +2,16 @@
    index.html picks the theme before anything is drawn (data-look on <html>); the choice is in the profile panel.
    Each habit brings its own colour (COLORS in app.js). */
 :root {
-  --bg: #ffffff;          /* page and panels */
-  --card: #f0f4fb;        /* blocks on the page */
-  --box: #dfe6f3;         /* empty habit box, ring track */
+  --bg: #f3f6fc;          /* page and panels */
+  --card: #ffffff;        /* blocks on the page */
+  --box: #e1e8f5;         /* empty habit box, ring track */
   --line: #d9e1ef;        /* borders */
   --text: #0b1a38;
   --muted: #52607c;       /* quieter text */
-  --accent: #2c6be7;      /* main blue: ring, ticks, chart line */
-  --accent-text: #1957d2; /* blue words */
-  --accent-soft: #e6effe; /* pale blue background */
-  --on-accent: #ffffff;   /* on top of the main blue */
+  --accent: #0f2350;      /* navy: ticks, chart line */
+  --accent-text: #1b418f; /* blue words */
+  --accent-soft: #e4ecfb; /* pale blue background */
+  --on-accent: #ffffff;   /* on top of the navy */
   --btn: #0f2350;         /* main buttons, chosen options */
   --btn-text: #ffffff;
   --warn: #d0242f;        /* red: over the calorie goal, delete */
@@ -39,17 +39,20 @@
   --m11a: #10808f; --m11b: #0168b4; --m11c: #573bc3; /* Nov */
   --m12a: #0a818b; --m12b: #016baa; --m12c: #4d3fc6; /* Dec */
   --on-month: #ffffff;    /* the date on a coloured day */
-  --glow: .42;            /* strength of the glow; a perfect month glows about twice as much */
-  --radius: 18px;
+  --glow: .3;            /* strength of the glow; a perfect month glows about twice as much */
+  --radius: 20px;
   --tabs-h: 64px;
   color-scheme: light;
+  /* the navy block with the calories left, on top of Food */
+  --hero: #0f2350; --hero-ink: #ffffff; --hero-soft: #aebde0; --hero-track: #2e4580; --hero-bar: #62a8ff; --hero-over: #ff7a73;
 }
 :root[data-look=dark] {
   --bg: #060d1f; --card: #0f1a34; --box: #22304f; --line: #22304f; --text: #f3f7ff; --muted: #9aa9c8;
-  --accent: #55a0fd; --accent-text: #7dbdfe; --accent-soft: #15294f; --on-accent: #060d1f;
-  --btn: #f3f7ff; --btn-text: #060d1f; --warn: #fb7171; --on-goal: #2fd694; --under: #55a0fd; --on-warn: #09090b;
+  --accent: #62a8ff; --accent-text: #8cc0ff; --accent-soft: #15294f; --on-accent: #060d1f;
+  --btn: #2450a6; --btn-text: #ffffff; --warn: #fb7171; --on-goal: #2fd694; --under: #55a0fd; --on-warn: #09090b;
   --caution: #fbc94a; --src-online: #82b4ff; --src-india: #ffa668; --src-mine: #bda4ff;
-  --glow: .6; --shade: rgba(0, 0, 0, .65); --drop: rgba(0, 0, 0, .7);
+  --glow: .5; --shade: rgba(0, 0, 0, .65); --drop: rgba(0, 0, 0, .7);
+  --hero: #122550;
   color-scheme: dark;
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -95,7 +98,7 @@ main { max-width: 980px; margin: 0 auto; padding: 6px 14px 0; }
 .summary { margin: 4px 2px 14px; color: var(--muted); font-weight: 500; }
 #habitCards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 14px; grid-auto-flow: dense; }
 @media (min-width: 640px) { #habitCards { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } }
-.hcard { position: relative; scroll-margin: 76px 0 84px; height: 100%; background: var(--card); border-radius: var(--radius); padding: 8px 10px 8px; }
+.hcard { position: relative; scroll-margin: 84px 0 100px; height: 100%; background: var(--card); border-radius: var(--radius); padding: 8px 10px 8px; }
 .hcard::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1.5px solid var(--c); opacity: 0; transition: opacity .25s; pointer-events: none; }
 .hcard.done::after { opacity: 1; }
 .hit { position: absolute; inset: 0; z-index: 1; width: 100%; border: 0; border-radius: var(--radius); background: none; cursor: pointer; }
@@ -137,16 +140,12 @@ main { max-width: 980px; margin: 0 auto; padding: 6px 14px 0; }
 .sw { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--c); cursor: pointer; }
 .sw.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--c); }
 
-/* calorie ring */
-.ring-card { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 18px; }
-.ring { position: relative; width: 128px; height: 128px; flex-shrink: 0; }
-.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.ring-bg { fill: none; stroke: var(--box); stroke-width: 12; }
-.ring-fg { fill: none; stroke: var(--accent); stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset .4s; }
-.ring.over .ring-fg { stroke: var(--warn); }
-.ring-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+/* calories left, on top of Food */
+.ring-card { display: flex; flex-wrap: wrap; align-items: center; }
+.ring { width: 100%; }
+.ring-text { display: flex; flex-direction: column; align-items: center; }
 .big { font-size: 1.6rem; font-weight: 800; }
-.ring-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; flex: 1; }
+.ring-stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 10px 14px; flex: 1 1 100%; }
 .ring-stats div { display: flex; flex-direction: column; }
 .ring-stats b { font-size: 1.05rem; white-space: nowrap; }
 
@@ -437,7 +436,7 @@ label.btn { display: grid; place-items: center; }
 .old-day b { font-size: .98rem; } .old-day small { display: block; font-size: .78rem; font-weight: 500; color: var(--muted); } .old-day .btn { flex: none; min-height: 44px; padding: 0 14px; font-size: .86rem; background: var(--bg); }
 /* swiping between pages */
 html { overscroll-behavior-x: none; } .top, main, .tabs { touch-action: pan-y pinch-zoom; }
-main { min-height: calc(100vh - 64px - var(--tabs-h) - 40px); }
+main { min-height: calc(100vh - 72px - var(--tabs-h) - 60px); }
 .moving { user-select: none; -webkit-user-select: none; will-change: transform; }
 .from-right { animation: fromRight .22s ease-out; } .from-left { animation: fromLeft .22s ease-out; }
 @keyframes fromRight { from { transform: translateX(45%); opacity: .2; } } @keyframes fromLeft { from { transform: translateX(-45%); opacity: .2; } }
@@ -525,3 +524,48 @@ main { min-height: calc(100vh - 64px - var(--tabs-h) - 40px); }
 @media (max-width: 340px) { #foGrid small { font-size: .6rem; } }
 #foInfo .btn { width: 100%; margin-top: 14px; font-size: .92rem; background: var(--bg); }
 #foNoGoal { margin: 0; text-align: center; font-size: .8rem; color: var(--muted); } #foNoGoal .link { font-size: inherit; white-space: nowrap; min-height: 32px; }
+
+/* THE LOOK (Jan 2027): clear space, one big number a page, quiet blue pills, a floating tab bar.
+   Inspired by the apple style notes in github.com/VoltAgent/awesome-design-md (MIT). Goes last, because it restyles what is above. */
+:root body { font-family: -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; letter-spacing: -.012em; padding-bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom) + 36px); }
+:root .top { background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); padding-left: 20px; padding-right: 20px; min-height: 72px; }
+:root :is(.ov-top h1, .date-label) { font-size: 2.1rem; font-weight: 600; letter-spacing: -.03em; }
+:root .top:not(.named) .date-label { font-size: 1.5rem; }
+:root main { padding-left: 16px; padding-right: 16px; }
+:root .ov-btn { background: none; color: var(--accent-text); padding: 0 6px; font-weight: 400; font-size: 1.02rem; } :root .ov-btn svg { display: none; }
+:root .me-btn, :root .me-pic { background: var(--box); color: var(--text); font-weight: 600; }
+:root h2 { font-size: 1.3rem; font-weight: 600; letter-spacing: -.02em; }
+:root #view-workout h2 { font-size: 1.3rem; }
+:root .st-btn b { font-size: 3.4rem; font-weight: 600; letter-spacing: -.045em; } :root .hab-top { margin: 2px 4px 16px; } :root .st-btn { gap: 12px; } :root .st-btn > span { font-weight: 600; font-size: 1.05rem; }
+:root #habitCards { gap: 12px; } :root .hcard { padding: 11px 12px 12px; } :root .hcard.big { padding: 18px; }
+:root .hc-head h3 { font-size: .98rem; font-weight: 600; } :root .hc-more { top: 3px; }
+:root .hcard:not(.big) .hc-head { margin-bottom: 6px; } :root .box { border-radius: 5px; } :root .big .box { border-radius: 12px; }
+:root .btn { border-radius: 999px; border-color: transparent; background: var(--box); font-weight: 400; font-size: 1.02rem; } :root .btn.primary { background: var(--btn); }
+:root .add-btn { background: none; color: var(--accent-text); border: 0; }
+:root .link { text-decoration: none; color: var(--accent-text); font-weight: 400; font-size: .95rem; }
+:root .seg { background: var(--box); border-radius: 999px; padding: 3px; gap: 0; } :root .seg button { border: 0; background: none; border-radius: 999px; color: var(--text); min-height: 38px; } :root .seg button.on { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, .14); } :root[data-look=dark] .seg button.on { background: #3d5388; }
+:root .ring-card { position: relative; background: var(--hero); color: var(--hero-ink); margin: 0 0 16px; border-radius: 28px; padding: 28px 24px 22px; gap: 20px; }
+:root .ring-card .muted { color: var(--hero-soft); }
+/* the curved line fills from the left as the day is eaten; blue, red once over the goal */
+.arc { display: block; width: 100%; max-width: 300px; margin: 0 auto; fill: none; }
+.arc path { stroke: var(--hero-track); stroke-width: 7; stroke-linecap: round; }
+.arc .fg { stroke: var(--hero-bar); stroke-dasharray: var(--p, 0) 200; transition: stroke-dasharray .5s; }
+.empty-day .arc .fg { opacity: 0; } /* a round end would leave a dot */
+.ring.over ~ .arc .fg { stroke: var(--hero-over); }
+:root .ring { position: absolute; left: 0; right: 0; top: 76px; }
+:root .ring-text .big { font-size: 4.6rem; line-height: 1; font-weight: 600; letter-spacing: -.05em; } :root .ring-text .small { font-size: 1.1rem; margin-top: 2px; }
+:root .ring-stats b { font-weight: 600; font-size: 1.15rem; }
+:root .card:not(.ring-card) { padding: 20px; } :root #view-workout .card { padding: 18px 18px; margin-bottom: 14px; } :root #view-workout #exCard { padding: 6px 18px; }
+:root .item { border-radius: 0; margin: 0 !important; } :root .sw-wrap:not(.wide) { border-radius: 0; }
+:root #mealList .list { border-radius: var(--radius); overflow: hidden; } :root #mealList .sw-wrap { margin: 0; } :root #mealList .sw-wrap + .sw-wrap .item { border-top: 1px solid var(--line); } :root #habitCards .sw-wrap { border-radius: var(--radius); }
+:root .meal-head { font-size: 1.3rem; font-weight: 600; letter-spacing: -.02em; margin: 24px 4px 10px; } :root .item .title { font-weight: 400; font-size: 1.05rem; }
+:root #view-workout .sw-wrap { margin: 0; } :root .wo .sw-wrap + .sw-wrap .item { border-top: 1px solid var(--line); } :root #view-workout .wo-row .wo-tick { padding-left: 0; min-height: 56px; } :root .circle { border-width: 1.5px; }
+:root :is(.cd-burn, .g-tiles > div, .g-weight, .result) { background: var(--bg); } :root :is(input, select, textarea) { background: var(--bg); border-color: transparent; } :root .sheet-box.panel input:not([type=file]) { background: var(--card); } :root .g-weight input { background: var(--card); } :root .ex-c { background: var(--bg); border: 0; }
+:root .g-tiles b { font-size: 2rem; font-weight: 600; letter-spacing: -.035em; } :root .g-act button { border: 0; background: var(--bg); padding: 10px 14px; } :root .g-act b { font-weight: 600; } :root .g-act .on { background: var(--btn); }
+:root .tabs { left: 16px; right: 16px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; padding: 0 6px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--card) 76%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent), 0 8px 28px rgba(0, 0, 0, .14); }
+:root .tab { font-size: .7rem; } :root .tab.active { color: var(--accent-text); } :root .toast { bottom: calc(var(--tabs-h) + 30px + env(safe-area-inset-bottom)); background: var(--text); color: var(--bg); }
+:root .sheet-box { border-radius: 30px 30px 0 0; padding-left: 22px; padding-right: 22px; } :root .fo-head h2 { font-size: 2.1rem; font-weight: 600; letter-spacing: -.03em; } :root #foGrid button { border-radius: 13px; } :root .icon-btn { color: var(--accent-text); }
+:root .wd-btn[aria-pressed=true] { background: var(--card); } :root #foInfo strong { font-weight: 600; }
+
+:root .wo .item { background: var(--card); padding: 0; }
+:root .top:has(.icon-btn.off) .date-wrap { text-align: left; } :root .top:has(.icon-btn.off) .icon-btn { display: none; } :root .top:has(.icon-btn.off) .date-label { font-size: 2.1rem; }
